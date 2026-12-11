@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-11, sobre el commit `cd4fc1a`.
+**Última revisión:** 2026-12-11. Fases B0 (backend) y F0 (frontend) implementadas y validadas por testers independientes; cambios locales pendientes de commit.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -28,11 +28,12 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | BE-APP-01 | ✅ | App FastAPI con `/health` y routers registrados | `backend/src/backend/main.py` |
 | BE-AUTH-01 | ✅ | Hash de contraseñas con `pwdlib` (Argon2) | `core/security.py` |
 | BE-AUTH-02 | ✅ | Emisión de JWT y validación bearer; rechaza usuario inactivo | `core/security.py:10`, `api/dependencies.py` |
-| BE-AUTH-03 | 🟡 | Login de usuario | `api/auth.py` — ver BE-AUTH-06 |
+| BE-AUTH-03 | ✅ | Login de usuario; HTTP 401 real y `TokenResponse` | `api/auth.py`, `schemas/auth.py`, `tests/test_auth.py` |
+| BE-AUTH-04…12 | ✅ | Endurecimiento B0: authz de `/users`, desactivación, JWT allowlist, CORS, `echo`, bootstrap admin, password, claims | `api/`, `core/`, `cli/bootstrap_admin.py`, `tests/` |
 | BE-AUTHZ-01 | ✅ | Dependencia `require_role` para ADMIN | `api/dependencies.py:97` |
 | BE-USER-01 | ✅ | Modelo `User` (UUID, email único, rol, `active`, timestamps) | `models/user.py` |
-| BE-USER-02 | ✅ | Servicio de usuario: crear, listar, eliminar, autenticar | `services/user_service.py` |
-| BE-USER-03 | ✅ | Endpoints `/users` (`me`, crear, listar, eliminar) | `api/users.py` |
+| BE-USER-02 | ✅ | Servicio de usuario: crear, listar, desactivar, autenticar | `services/user_service.py` |
+| BE-USER-03 | ✅ | Endpoints `/users` (`me`, crear, listar, desactivar) | `api/users.py` |
 | BE-DOM-01 | ✅ | Modelo `Category` con `user_id` y unicidad `(user_id, name)` | `models/category.py` |
 | BE-DOM-02 | ✅ | Modelo `Movement` con `user_id`, tipo, `NUMERIC(14,2)`, `currency`, `occurred_at`, `deleted_at`, `created_at` | `models/movement.py` |
 | BE-DB-01 | ✅ | SQLAlchemy async + `asyncpg`, sesión por request | `core/database.py` |
@@ -53,24 +54,25 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 
 | ID | Estado | Ítem |
 |---|---|---|
-| FE-00 | ⛔ | `frontend/` solo contiene instrucciones; sin código, sin stack elegido. |
+| FE-00 | ✅ | Scaffold Next.js App Router + TypeScript, Tailwind, ESLint y Vitest/RTL; home mínima accesible (`frontend/`, ADR-0003). |
+| FE-01 | ✅ | Stack frontend decidido y registrado en [ADR-0003](decisions/0003-frontend-stack.md). |
 | AI-00 | ⛔ | Sin integración de Ollama/LLM ni orquestación de tools. |
 
-## 2. Defectos e incongruencias (prioridad alta)
+## 2. Defectos e incongruencias
 
-Estos son problemas reales detectados en el código actual, no ideas de roadmap.
+Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida una BD PostgreSQL desechable):
 
-| ID | Estado | Hallazgo | Impacto | Ubicación |
+| ID | Estado | Hallazgo original | Resolución | Ubicación |
 |---|---|---|---|---|
-| SEC-01 | 🐞 | `GET /users/` no tiene dependencia de autenticación. | Cualquiera puede listar todos los usuarios (emails, roles). | `api/users.py:68` |
-| SEC-02 | 🐞 | `DELETE /users/{user_id}` no tiene autenticación ni rol, y hace **borrado físico**. | Cualquiera puede borrar cuentas; contradice ADR-0001 (solo admin, desactivar con `active=false`). | `api/users.py:81`, `services/user_service.py:44` |
-| SEC-03 | 🐞 | `POST /auth/login` devuelve `{"status": 401}` con HTTP 200 en fallo. | El cliente ve éxito a nivel HTTP; contratos y tests incorrectos. | `api/auth.py:24` |
-| SEC-04 | 🐞 | `JWT_ALGORITHM` existe en settings pero el código fija `"HS256"` al firmar y al decodificar. | Configuración engañosa; cambiar el setting no tiene efecto. | `core/security.py:22`, `api/dependencies.py:30` |
-| SEC-05 | 🐞 | `database.py` crea el engine con `echo=True`. | Registra todas las consultas SQL (posible filtración de datos financieros) y ruido en prod. | `core/database.py:10` |
-| SEC-06 | 🐞 | No hay `CORS` configurado ni manejador global de excepciones. | Bloquea el frontend y produce respuestas de error inconsistentes. | `main.py` |
-| OPS-03 | 🐞 | No existe forma de crear el **primer admin**: `POST /users/` exige ADMIN, pero no hay seed/migración que cree un admin ni endpoint de bootstrap. | En una BD nueva no se puede operar el API. | `api/users.py:36`, `services/user_service.py` |
-| DOM-01 | 🐞 | `delete_user` hace `db.delete` (borrado físico) en vez de `active=false`. | Pérdida de historial financiero; contradice ADR-0001. | `services/user_service.py:57` |
-| DOC-02 | 🐞 | `architecture.md` §6 afirma que la desactivación admin-only "está implementada"; el código no la implementa. | Documentación desactualizada. | `docs/architecture.md:170` |
+| SEC-01 | ✅ | `GET /users/` sin autenticación. | Admin-only con `require_role(ADMIN)`. | `api/users.py` |
+| SEC-02 | ✅ | `DELETE /users/{id}` sin auth ni rol y con borrado físico. | Admin-only, `UUID` validado y desactivación lógica (ADR-0001). | `api/users.py`, `services/user_service.py` |
+| SEC-03 | ✅ | Login devolvía HTTP 200 con `status: 401` en el cuerpo. | HTTP 401 real; éxito devuelve `TokenResponse`. | `api/auth.py`, `schemas/auth.py` |
+| SEC-04 | ✅ | `JWT_ALGORITHM` ignorado; HS256 fijo. | Firma y verificación usan el setting, con allowlist HS256/384/512. | `core/security.py`, `core/config.py` |
+| SEC-05 | ✅ | Engine con `echo=True` fijo. | `DB_ECHO` por entorno, default `false`. | `core/database.py` |
+| SEC-06 | ✅ | Sin CORS ni manejo central de excepciones. | CORS restringido por settings y handler central (p. ej. email duplicado → 409). | `main.py` |
+| OPS-03 | ✅ | Sin forma de crear el primer admin. | CLI idempotente `python -m backend.cli.bootstrap_admin`; sin ruta HTTP. | `cli/bootstrap_admin.py` |
+| DOM-01 | ✅ | `delete_user` borraba físicamente. | Desactiva (`active=false`) y preserva historial. | `services/user_service.py` |
+| DOC-02 | ✅ | Docs afirmaban desactivación admin-only no implementada. | Documentación sincronizada con el código. | `README.md`, `docs/` |
 
 ## 3. Pendientes (backlog)
 
@@ -78,15 +80,15 @@ Estos son problemas reales detectados en el código actual, no ideas de roadmap.
 
 | ID | Estado | Tarea |
 |---|---|---|
-| BE-AUTH-04 | ⛔ | Proteger `GET /users/` (admin-only o eliminar el endpoint). |
-| BE-AUTH-05 | ⛔ | Reescribir `DELETE /users/{id}` como desactivación admin-only (ADR-0001). |
-| BE-AUTH-06 | ⛔ | `POST /auth/login`: devolver HTTP 401 real en credenciales inválidas (y `TokenResponse`). |
-| BE-AUTH-07 | ⛔ | Usar `settings.jwt_algorithm` con allowlist al firmar y decodificar. |
-| BE-AUTH-08 | ⛔ | Validación de contraseña (longitud/fortaleza) en `UserCreate`. |
-| BE-AUTH-09 | ⛔ | Bootstrap seguro del primer admin (seed CLI/migración), sin exponerlo por HTTP. |
-| BE-AUTH-10 | ⛔ | Revisar si el token debe incluir `role` (hoy se resuelve desde BD; el claim es redundante). |
-| BE-AUTH-11 | ⛔ | CORS restringido y manejadores de excepción centralizados. |
-| BE-AUTH-12 | ⛔ | Control de `echo=True` por entorno (`settings`), no fijo. |
+| BE-AUTH-04 | ✅ | Proteger `GET /users/` (admin-only). |
+| BE-AUTH-05 | ✅ | `DELETE /users/{id}` como desactivación admin-only (ADR-0001). |
+| BE-AUTH-06 | ✅ | `POST /auth/login`: HTTP 401 real y `TokenResponse`. |
+| BE-AUTH-07 | ✅ | `settings.jwt_algorithm` con allowlist al firmar y decodificar. |
+| BE-AUTH-08 | ✅ | Validación de contraseña (mínimo 8, no solo espacios) en `UserCreate`. |
+| BE-AUTH-09 | ✅ | Bootstrap seguro del primer admin por CLI, sin HTTP. |
+| BE-AUTH-10 | ✅ | Token reducido a `sub`+`exp`; el rol se resuelve desde BD. |
+| BE-AUTH-11 | ✅ | CORS restringido y handler central de excepciones. |
+| BE-AUTH-12 | ✅ | `echo` controlado por `DB_ECHO` (default `false`). |
 
 ### 3.2 Dominio financiero — backend
 
@@ -105,9 +107,9 @@ Estos son problemas reales detectados en el código actual, no ideas de roadmap.
 
 | ID | Estado | Tarea |
 |---|---|---|
-| TEST-00 | ⛔ | El directorio `backend/tests/` está vacío; no hay fixtures ni tests. |
+| TEST-00 | ✅ | `backend/tests/` contiene tests focalizados de B0 (auth, JWT, CORS, password, usuarios); no requieren BD. |
 | TEST-01 | ⛔ | Fixtures de BD aislada y configuración de test. |
-| TEST-02 | ⛔ | Tests de auth: login ok/fallido, inactivo, token malformado/expirado, roles. |
+| TEST-02 | 🟡 | Cubiertos login ok/fallido, rol, JWT y CORS; faltan inactivo, expirado/malformado y bootstrap (B1). |
 | TEST-03 | ⛔ | Tests de autorización/ownership: acceso cruzado entre usuarios. |
 | TEST-04 | ⛔ | Tests de dinero: precisión, redondeo, totales, exclusión de soft-deleted. |
 | TEST-05 | ⛔ | Tests de migraciones (upgrade/downgrade) sobre BD limpia. |
@@ -116,8 +118,8 @@ Estos son problemas reales detectados en el código actual, no ideas de roadmap.
 
 | ID | Estado | Tarea |
 |---|---|---|
-| FE-01 | ⛔ | Elegir stack y registrarlo como ADR antes de scaffoldear (Next.js solo discutido). |
-| FE-02 | ⛔ | Estrategia de autenticación/token en navegador (XSS/CSRF). |
+| FE-01 | ✅ | Stack elegido y registrado en ADR-0003; scaffold Next.js App Router + TypeScript. |
+| FE-02 | ⛔ | Estrategia de autenticación/token en navegador (XSS/CSRF); diferida al ADR de F1. |
 | FE-03 | ⛔ | Cliente API tipado, manejo de 401/403 y estados de carga/error/vacío. |
 
 ### 3.5 IA
@@ -133,38 +135,41 @@ Estos son problemas reales detectados en el código actual, no ideas de roadmap.
 Marca cada uno solo cuando se haya ejecutado de verdad.
 
 - [ ] 🔎 `docker compose up -d postgres` levanta Postgres en `5433`.
-- [ ] 🔎 `uv run alembic upgrade head` aplica las 3 migraciones sobre BD limpia.
+- [x] 🔎 `uv run alembic upgrade head` aplica las 3 migraciones sobre BD limpia (verificado en BD desechable).
 - [ ] 🔎 `uv run alembic downgrade base` revierte sin errores (probar en BD de prueba).
 - [ ] 🔎 La migración `798da5c8dae3` falla con mensaje claro si categories/movements tienen filas.
 - [ ] 🔎 Arranque del API y `/health` responde 200.
 - [ ] 🔎 Login con credenciales válidas devuelve token usable en `/users/me`.
-- [ ] 🔎 Login inválido devuelve HTTP 401 real (tras BE-AUTH-06).
+- [x] 🔎 Login inválido devuelve HTTP 401 real.
 - [ ] 🔎 Token expirado/malformado/inactivo devuelve 401.
-- [ ] 🔎 `GET /users/` y `DELETE /users/{id}` exigen auth/rol (tras SEC-01/02).
-- [ ] 🔎 `DELETE /users/{id}` desactiva (`active=false`) y preserva historial (tras SEC-02/DOM-01).
+- [x] 🔎 `GET /users/` y `DELETE /users/{id}` exigen auth/rol.
+- [x] 🔎 `DELETE /users/{id}` desactiva (`active=false`) y preserva historial.
 - [ ] 🔎 Un usuario no puede leer ni escribir movimientos/categorías de otro (tras BE-DOM-03/04/05).
 - [ ] 🔎 `amount` con más de 2 decimales se redondea y persiste como `NUMERIC(14,2)`.
 - [ ] 🔎 Movimientos soft-deleted no aparecen en listados ni agregaciones.
 - [ ] 🔎 No se puede borrar una categoría con movimientos activos.
-- [ ] 🔎 No se filtra `password_hash` en ninguna respuesta.
-- [ ] 🔎 `ruff check .` pasa sin errores.
+- [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
+- [x] 🔎 `ruff check .` pasa sin errores.
+- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (18 tests).
+- [x] 🔎 `frontend/`: `npm run lint`, `npm test` y `npm run build` pasan.
+- [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
 ## 5. Incongruencias documentación ↔ código
 
 | Tema | Dice la documentación | Dice el código |
 |---|---|---|
-| Borrado de usuario | ADR-0001: admin-only, desactivación lógica | `delete_user` borra físicamente, sin auth |
-| Estado HTTP de login | README/architecture: pendiente de corregir | Devuelve HTTP 200 con `status` en el cuerpo |
-| Algoritmo JWT | Settings incluye `JWT_ALGORITHM` | Fijo en `HS256`, setting sin uso |
-| Tests | README: "no committed tests" | Correcto: `backend/tests/` vacío |
-| Frontend | Sin implementación | Correcto: solo `AGENTS.md` |
-| IA/Ollama | No integrado | Correcto: sin código |
+| Borrado de usuario | ADR-0001: admin-only, desactivación lógica | Coincide: desactivación admin-only |
+| Estado HTTP de login | 401 real | Coincide: 401 real + `TokenResponse` |
+| Algoritmo JWT | `JWT_ALGORITHM` con allowlist | Coincide: HS256/384/512 configurable |
+| Tests | B1 completa pendiente | `backend/tests/` con tests focalizados de B0 |
+| Frontend | Scaffold F0 sin features | Coincide: Next.js App Router + TS, sin login/API |
+| IA/Ollama | No integrado | Coincide: sin código |
 
 ## 6. Decisiones abiertas
 
 Registrar como ADR cuando se decidan:
 
-- [ ] Framework/tooling de frontend y estrategia de auth en navegador (FE-01/FE-02).
+- [x] Framework/tooling de frontend (ADR-0003); estrategia de auth en navegador pendiente (FE-02).
 - [ ] Modelo de cuentas (efectivo/banco/crédito), transferencias vs ingreso/gasto.
 - [ ] Presupuestos y transacciones recurrentes.
 - [ ] Multimoneda y reglas de conversión (hoy solo `COP`).
@@ -173,17 +178,14 @@ Registrar como ADR cuando se decidan:
 
 ## 7. Orden sugerido de trabajo
 
-1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03): auth de endpoints, desactivación, login 401, bootstrap admin, JWT, CORS/errores, `echo`.
-2. **Tests base** (TEST-01/02/03) sobre auth y autorización antes de tocar el dominio financiero.
-3. **Servicios y rutas financieras** (BE-DOM-03…10) con ownership y validaciones.
-4. **Tests de dinero y ownership** (TEST-04/05).
-5. **Decisiones de frontend e IA** y luego su implementación.
-6. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
+1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03) — ✅ B0 completado.
+2. **Tests base** (B1: TEST-01/02/03) sobre auth y autorización — siguiente.
+3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones.
+4. **Resúmenes y tests de dinero/ownership** (B4: BE-DOM-10, TEST-04/05).
+5. **Frontend**: F0 ✅; F1 (cliente API + auth) ya puede avanzar contra contratos B0, previa decisión FE-02.
+6. **IA** (B7) cuando el dominio financiero esté estable.
+7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 
-## 8. Notas menores de limpieza (no bloqueantes)
+## 8. Notas menores y deuda
 
-- `schemas/auth.py` (`LoginRequest`, `TokenResponse`) está duplicado/sin uso; `auth.py` usa `UserLogin`. Consolidar.
-- `main.py` no define versión de API ni metadatos; considerar al estabilizar contratos.
-- `Movement.category_id` y `Category` FK no fijan `ondelete`; revisar contra ADR-0002.
-- `Movement.user_id` tiene índice simple y compuesto (`user_id`,`occurred_at`); evaluar si el simple es redundante.
-- Falta `.env.example` aunque README lo menciona como buena práctica.
+Los hallazgos no bloqueantes se registran en [known-issues.md](known-issues.md). Ese archivo se mantiene hasta poder convertirlos en issues de GitHub; no duplicar aquí.

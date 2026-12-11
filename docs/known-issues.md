@@ -1,0 +1,46 @@
+# Known issues
+
+**Última revisión:** 2026-12-11.
+**Propósito:** registro de hallazgos conocidos que no bloquean la fase en curso, para no perderlos y poder convertirlos en issues de GitHub cuando el proyecto tenga más recorrido.
+
+## Reglas
+
+- Un ítem aquí es un defecto o deuda **verificada**, no una idea de producto ni una decisión abierta (esas viven en [status.md](status.md) §6).
+- Si un hallazgo bloquea una fase, regístralo en [status.md](status.md)/[roadmap.md](roadmap.md), no solo aquí.
+- Al corregir un ítem: cámbialo a `Resuelto`, anota fecha/commit y actualiza `status.md` si aplica.
+- Severidades: `blocker`, `major`, `minor`.
+- Origen por defecto: validación independiente de B0/F0 (2026-12-11), salvo que se indique otra cosa.
+
+## Backend
+
+| ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
+|---|---|---|---|---|---|
+| KI-BE-001 | minor | Abierto | Tests de B0 aceptan 401 **o** 403 donde el comportamiento real es 401; el assert de `password_hash` usa un mock sin hash (pasa de forma vacía). | `backend/tests/test_users.py` | Fijar 401 exacto y usar un `User` real con hash en el assert. |
+| KI-BE-002 | major | Abierto | CORS permite configurar `CORS_ORIGINS=["*"]` junto con `allow_credentials=True`. | `backend/src/backend/main.py` | Rechazar wildcard con credenciales o hacer configurable `allow_credentials`. |
+| KI-BE-003 | major | Abierto | El bootstrap se niega si existe **cualquier** admin, incluso inactivo; posible lockout sin recuperación. | `backend/src/backend/cli/bootstrap_admin.py` | Definir política de recuperación / último admin activo. |
+| KI-BE-004 | minor | Abierto | `JWT_SECRET_KEY` no valida longitud; PyJWT emite warning con claves cortas. | `backend/src/backend/core/config.py` | Validar longitud mínima al arrancar. |
+| KI-BE-005 | minor | Abierto | `--password` expone la contraseña en el historial de shell/args (el prompt es la alternativa segura). | `backend/src/backend/cli/bootstrap_admin.py` | Documentar y preferir prompt; evaluar env/secret manager. |
+| KI-BE-006 | major | Abierto | Alembic pasa `database_url` sin escapar a `configparser`; contraseñas con `%` rompen el arranque. Preexistente, no de B0. | `backend/alembic/env.py` | Escapar/normalizar la URL o documentar la restricción. |
+| KI-BE-007 | minor | Abierto | Faltan tests de: usuario inactivo, token expirado/malformado, downgrade de migraciones, bootstrap, preflight CORS y `DB_ECHO`. | `backend/tests/` | Cubrir en B1 (fixtures + suite base). |
+| KI-BE-008 | minor | Abierto | `/health` y el arranque real con `uvicorn` no se han ejercitado en la validación; solo import de la app y `TestClient`. | — | Validar arranque + `/health` en B1. |
+| KI-BE-009 | minor | Abierto | Sin política de auto-desactivación del último admin. | ADR-0001 lo difiere | Decidir y documentar. |
+
+## Frontend
+
+| ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
+|---|---|---|---|---|---|
+| KI-FE-001 | minor | Abierto | ESLint 10 con plugins de `eslint-config-next` declaran peer `≤9`; `npm ci` emite warnings (lint pasa hoy). | `frontend/package.json` | Fijar `eslint ^9` o documentar la tolerancia. |
+| KI-FE-002 | major | Abierto | `next dev` añade bloques generados a `frontend/AGENTS.md` y ensucia el árbol de trabajo. | `frontend/next.config.ts` | `agentRules: false` / `experimental.agentUpgrade: false`, o commitear los bloques. |
+| KI-FE-003 | minor | Abierto | `cacheComponents` y `partialPrefetching` activos sin necesidad en F0; pueden cambiar la semántica de datos/caching en F1. | `frontend/next.config.ts` | Desactivar hasta que haya un requisito real. |
+| KI-FE-004 | minor | Abierto | Smoke test superficial: solo valida el heading; no cubre copy ni ausencia de llamadas al backend. | `frontend/src/app/page.test.tsx` | Ampliar cuando la página tenga comportamiento. |
+| KI-FE-005 | minor | Abierto | Sin workflow de CI; F0 se validó solo localmente. | — | Añadir CI (lint/test/build) con Node 20. |
+| KI-FE-006 | minor | Abierto | Stack muy reciente (Next 16.5, React 19.3, ESLint 10, Vitest 4, Tailwind 4): riesgo de cambios incompatibles. | `frontend/package.json` | Fijar/documentar versiones (`engines`, `.nvmrc`). |
+
+## Dominio y API
+
+| ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
+|---|---|---|---|---|---|
+| KI-DOM-001 | major | Abierto | FKs `Movement.category_id` / `Category` sin `ondelete`; revisar contra ADR-0002 antes de exponer borrados. | `backend/src/backend/models/` | Decidir `RESTRICT`/`SET NULL` en una migración nueva. |
+| KI-DOM-002 | minor | Abierto | `Movement.user_id` tiene índice simple y compuesto (`user_id`, `occurred_at`); posible redundancia. | `backend/src/backend/models/movement.py` | Evaluar eliminar el simple en una migración futura. |
+| KI-API-001 | minor | Abierto | API sin versión ni metadatos; los contratos aún no son estables para F1. | `backend/src/backend/main.py` | Versionar al estabilizar B2/F1. |
+| KI-DOC-001 | minor | Abierto | Riesgo de deriva docs↔código en cada fase. | — | Mantener la regla de actualizar `status.md`, `architecture.md` y `README.md` al cerrar fase. |

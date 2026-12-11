@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository currently contains a partial FastAPI backend foundation. The frontend directory is not implemented, and AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a minimal Next.js frontend scaffold (no product features yet). AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -20,12 +20,16 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - FastAPI application and `/health` endpoint.
 - JWT access-token creation and bearer-token validation utilities.
 - User model, password hashing/verification, user service, and initial user endpoints.
+- Admin-only user listing and deactivation, real HTTP 401 login failures, settings-driven JWT/CORS/DB echo, and centralized duplicate-email handling.
+- CLI bootstrap for the first admin (no HTTP endpoint).
+- Focused backend tests for auth, authorization, JWT, CORS, deactivation, and password validation.
 - SQLAlchemy async database setup.
 - Alembic migrations for users, categories, and movements.
 - PostgreSQL development service via Docker Compose.
 - Initial Category and Movement ORM models.
+- Minimal Next.js (App Router + TypeScript) frontend scaffold with lint and tests.
 
-Some endpoints and authorization boundaries are incomplete. Do not treat the current API as production-ready or expose it to an untrusted network.
+Authentication hardening (B0) is in place, but ledger endpoints and the full test suite are still pending. Do not treat the current API as production-ready or expose it to an untrusted network.
 
 ## Repository layout
 
@@ -36,7 +40,7 @@ Some endpoints and authorization boundaries are incomplete. Do not treat the cur
 ├── docker-compose.yml
 ├── .env                         # local only; never commit
 ├── docs/                        # architecture and decision records
-├── frontend/                     # planned; only agent instructions, no implementation yet
+├── frontend/                     # Next.js App Router scaffold (F0); no features yet
 └── backend/
     ├── AGENTS.md
     ├── .env                     # local backend settings; never commit
@@ -74,10 +78,14 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 - `uv`
 - Docker Compose
 - pytest, pytest-asyncio, Ruff (development dependencies)
+- Node.js + npm (frontend)
+- Next.js (App Router) + React + TypeScript
+- Tailwind CSS, ESLint
+- Vitest + React Testing Library + jsdom
 
 ### Planned / undecided
 
-- Frontend: Next.js was previously considered, but no frontend code or package manifest is committed. Confirm App Router, styling, component library, and client-state approach before treating them as decisions.
+- Frontend features: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)); auth/token storage, API client, component library, and client-state approach are still undecided.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -88,6 +96,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 - Docker Engine / Docker Desktop with Compose
 - Python compatible with the version in `backend/.python-version` and `backend/pyproject.toml`
 - `uv`
+- Node.js 20+ and npm (frontend)
 
 ### Environment variables
 
@@ -106,9 +115,11 @@ DATABASE_URL=postgresql+asyncpg://moneyassistant:change-this-local-password@loca
 JWT_SECRET_KEY=replace-with-a-long-random-secret
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+DB_ECHO=false
+CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
 ```
 
-Use values consistent with your own local configuration. Never commit real secrets. The code currently signs tokens using HS256 directly; `JWT_ALGORITHM` is declared in settings but is not used by `create_access_token` or token decoding. Keep it set to HS256 until that implementation is reconciled.
+Use values consistent with your own local configuration. Never commit real secrets. `JWT_ALGORITHM` must be one of `HS256`, `HS384`, or `HS512`; both signing and verification use it. `CORS_ORIGINS` is a JSON array. Sanitized templates are provided in `.env.example` and `backend/.env.example`.
 
 ### Start PostgreSQL
 
@@ -135,6 +146,16 @@ Run from `backend/` so `backend/.env` is loaded:
 uv run alembic upgrade head
 ```
 
+### Create the first admin
+
+No HTTP endpoint creates admins. From `backend/`:
+
+```bash
+uv run python -m backend.cli.bootstrap_admin --email admin@example.com
+```
+
+Omit `--password` to be prompted without echo. The command refuses if an admin already exists.
+
 ### Run the API
 
 ```bash
@@ -145,13 +166,29 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-The `tests/` directory currently has no committed tests.
+`backend/tests/` contains focused unit/HTTP tests for phase B0.
 
 ```bash
 cd backend
 uv run pytest
 uv run ruff check .
 ```
+
+Last verified during B0 validation: `18 passed` and `All checks passed!` (no database required).
+
+### Frontend (scaffold)
+
+Requires Node.js 20+ and npm. From `frontend/`:
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm run lint
+npm test         # Vitest, non-watch
+npm run build
+```
+
+The current page is an "early development" placeholder; it does not call the backend yet.
 
 ## Current API surface
 
@@ -160,13 +197,13 @@ This is a description of routes found in the current code, not a promise of stab
 | Method | Route | Current purpose |
 |---|---|---|
 | GET | `/health` | Basic health response |
-| POST | `/auth/login` | Verify credentials and create a JWT |
+| POST | `/auth/login` | Verify credentials; 401 on failure, `TokenResponse` on success |
 | GET | `/users/me` | Return the authenticated user's profile |
-| POST | `/users/` | Create a user; currently requires the ADMIN role |
-| GET | `/users/` | List users; authorization currently needs review |
-| DELETE | `/users/{user_id}` | Delete a user; authorization currently needs review |
+| POST | `/users/` | Create a user; ADMIN only |
+| GET | `/users/` | List users; ADMIN only |
+| DELETE | `/users/{user_id}` | Deactivate a user (`active=false`); ADMIN only; hard delete is not exposed |
 
-The login handler currently returns an object containing a `status` field instead of consistently setting the HTTP response status. Review and correct this before documenting it as a stable contract. The `GET /users/` and `DELETE /users/{user_id}` routes currently lack authentication/authorization dependencies.
+Login failures use real HTTP 401. Admin routes require authentication and the ADMIN role. `DELETE /users/{user_id}` is a soft deactivation per ADR-0001.
 
 ## Data model snapshot
 
@@ -208,4 +245,4 @@ do not assume the API safely supports private per-user ledgers yet.
 - [Decision records](docs/decisions/)
 - [Root agent instructions](AGENTS.md)
 - [Backend agent instructions](backend/AGENTS.md)
-- [Frontend agent instructions (planned workspace)](frontend/AGENTS.md)
+- [Frontend agent instructions](frontend/AGENTS.md)

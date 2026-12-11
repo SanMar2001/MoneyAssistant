@@ -17,6 +17,7 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
+    UI["Next.js scaffold<br/>frontend/ (F0, no features)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
     Auth["Auth and user routers"]
     Services["User service"]
@@ -25,6 +26,7 @@ flowchart TD
     Migrations["Alembic"]
 
     Client --> API
+    UI --> API
     API --> Auth
     Auth --> Services
     Services --> ORM
@@ -32,11 +34,11 @@ flowchart TD
     Migrations -. schema changes .-> DB
 ```
 
-### Intended direction (not yet implemented)
+### Intended direction (partially implemented)
 
 ```mermaid
 flowchart TD
-    UI["Web frontend<br/>framework not finalized"]
+    UI["Web frontend<br/>Next.js App Router (scaffold)"]
     API["FastAPI REST API"]
     AuthZ["Authentication + owner authorization"]
     Domain["Financial domain services"]
@@ -64,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # no implementation yet; contains agent instructions only
+├── frontend/                 # Next.js App Router + TS scaffold (F0); no features yet
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -111,7 +113,10 @@ Contains bearer-token parsing, current-user resolution, and role-check dependenc
 - `security.py`: password hashing/verification and JWT creation.
 - `roles.py`: role enum.
 
-Configuration currently expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`. Token code currently hardcodes HS256 despite the algorithm setting; reconcile this before relying on configurability.
+Configuration expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`
+(allowlist: `HS256`/`HS384`/`HS512`), `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`,
+`DB_ECHO` (default `false`), and `CORS_ORIGINS` (JSON array; local dev defaults).
+Token encode and decode both use `JWT_ALGORITHM`.
 
 ### `models/`
 
@@ -131,11 +136,11 @@ ledger operations until those are in place.
 
 ### `schemas/`
 
-Pydantic request/response shapes. Keep API schemas distinct from ORM entities. Ensure secrets and internal fields (especially password hashes) never appear in response models.
+Pydantic request/response shapes. Keep API schemas distinct from ORM entities. Ensure secrets and internal fields (especially password hashes) never appear in response models. `UserCreate` enforces a minimum password strength (8 characters, non-whitespace).
 
 ### `services/`
 
-Application/business operations. `user_service.py` currently handles user creation, listing, deletion, and credential authentication. Keep transaction boundaries and domain validation explicit as financial services are introduced.
+Application/business operations. `user_service.py` currently handles user creation, listing, deactivation (never hard delete), and credential authentication. Keep transaction boundaries and domain validation explicit as financial services are introduced.
 
 ### `exceptions/`
 
@@ -163,15 +168,18 @@ Current mechanisms:
 - JWT bearer tokens.
 - Current-user dependency loads the user from DB and rejects inactive accounts.
 - Role enum includes `admin` and `user`.
+- `GET /users/`, `POST /users/`, and `DELETE /users/{user_id}` are ADMIN-only; `/users/me` is for any authenticated user.
+- `DELETE /users/{user_id}` deactivates (`active = false`) and never hard-deletes (ADR-0001).
+- `POST /auth/login` returns HTTP 401 for invalid credentials and a typed `TokenResponse` on success.
+- JWT encode/decode honor `JWT_ALGORITHM`, restricted to HS256/HS384/HS512. Tokens carry only `sub` and `exp`; role is resolved from the database.
+- The first admin is created by the CLI `python -m backend.cli.bootstrap_admin`; no HTTP bootstrap endpoint exists.
+- `UserCreate` enforces a minimum 8-character, non-whitespace password; bootstrap reuses the same validation.
+- CORS is settings-driven and centralized handlers map known domain errors (e.g. duplicate email → 409).
 
-Current implementation gaps to address:
-- `GET /users/` has no authentication dependency.
-- `DELETE /users/{user_id}` has no authentication or role dependency.
-- `POST /auth/login` returns a `status` JSON field for failure rather than reliably setting the HTTP status.
-- `POST /users/` catches duplicate email but other paths and errors need consistent handling.
-- User deletion policy is decided (ADR-0001): admin-only, implemented as deactivation (`active = false`), no hard delete.
-- JWT algorithm setting and hardcoded HS256 should be aligned.
-- Add tests for inactive users, malformed/expired tokens, role denial, and duplicate accounts.
+Remaining gaps:
+- Full B1 test suite: isolated DB fixtures, inactive/expired/malformed tokens, and migration upgrade/downgrade.
+- Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
+- Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
 
 ## 7. Financial domain design guardrails
 
@@ -216,21 +224,35 @@ Treat prompt injection, malformed tool arguments, hallucinated tool names, model
 
 ## 9. Frontend
 
-The `frontend/` directory has no implementation yet (it contains only agent instructions). Next.js has been discussed as a candidate, but the repository does not yet establish:
-- App Router vs Pages Router;
-- TypeScript configuration;
-- package manager;
-- UI/component library;
-- styling approach;
-- state management;
-- auth/token storage strategy.
+`frontend/` is a minimal Next.js App Router + TypeScript scaffold (F0). The stack
+is recorded in [ADR-0003](decisions/0003-frontend-stack.md):
 
-Choose and record these before scaffolding. Any browser-based auth design must consider XSS/CSRF and avoid exposing long-lived secrets to JavaScript unnecessarily. Frontend route guards are UX only; backend authorization is mandatory.
+- Next.js App Router with `src/`, TypeScript, npm + `package-lock.json`.
+- Tailwind CSS (defaults), ESLint (Next config).
+- Vitest + React Testing Library + jsdom; `npm test` runs non-watch.
+- Data fetching: native `fetch` / Server Components.
+- No component library, state library, or E2E framework yet.
+- The home page is an "early development" placeholder; no login, API client, or
+  financial data.
+
+Still undecided / later phases:
+- Auth and browser token storage (FE-02) — must consider XSS/CSRF; record in an
+  F1 ADR before any credential handling.
+- Typed API client, 401/403 handling, loading/empty/error states (F1/F2).
+- State management and component/design system (add only on real need).
+
+Frontend route guards are UX only; backend authorization is mandatory. Never
+place JWT secrets, DB credentials, or model-provider secrets in the client bundle.
 
 ## 10. Local development topology
 
 - Root `.env`: Compose interpolation for PostgreSQL container.
 - `backend/.env`: backend Pydantic settings when working directory is `backend/`.
+- Sanitized templates: root `.env.example` and `backend/.env.example` (never commit real secrets).
+- Backend settings include `DB_ECHO` (default `false`) and `CORS_ORIGINS` (JSON array).
+- Bootstrap the first admin from `backend/`:
+  `uv run python -m backend.cli.bootstrap_admin --email admin@example.com`
+  (omit `--password` to be prompted without echo).
 - PostgreSQL container port 5432, host port 5433.
 - FastAPI development server defaults to host port 8000.
 - Run Alembic and Uvicorn from `backend/` so the relative `.env` path resolves as intended.
@@ -243,10 +265,11 @@ ADRs live under `docs/decisions/`. Recorded:
 
 - [ADR-0001](decisions/0001-movement-ownership-and-categories.md): movement ownership, category semantics, user deletion.
 - [ADR-0002](decisions/0002-money-dates-and-audit.md): money precision/currency, event dates, movement audit/soft-delete.
+- [ADR-0003](decisions/0003-frontend-stack.md): frontend stack (Next.js App Router + TypeScript) and minimal tooling; auth/token storage deferred to F1.
 
 Still to record when decided:
 
-- Frontend framework/tooling and authentication strategy.
+- Frontend auth/token storage (FE-02) and API client conventions.
 - Accounts/transfers and budgets/recurring model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.

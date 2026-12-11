@@ -6,14 +6,14 @@ These instructions apply repository-wide. Read the nearest scoped `AGENTS.md` be
 
 - Inspect the code and configuration before changing or documenting behavior.
 - Distinguish **implemented**, **planned**, and **proposed**. Do not present roadmap items as working features.
-- `frontend/` is currently empty; do not assume a framework, package manager, routing mode, design system, or state library has been selected. Next.js has been discussed but is not yet committed as an implementation decision.
+- `frontend/` is a minimal Next.js App Router + TypeScript scaffold (F0; see `docs/decisions/0003-frontend-stack.md`). Auth/token storage, API client, design system, and state library are still undecided.
 - Local Ollama/Qwen inference has been discussed but is not implemented in the tracked code.
 - Before expanding financial features, review the missing ownership/tenant scope in Category and Movement.
 
 ## Repository boundaries
 
 - `backend/`: Python API, persistence, authentication, migrations, and domain services. Follow `backend/AGENTS.md`.
-- `frontend/`: currently a placeholder. If initialized, follow `frontend/AGENTS.md` and first confirm the chosen stack.
+- `frontend/`: Next.js App Router + TypeScript scaffold. Follow `frontend/AGENTS.md`; confirm undecided product/security choices (auth, API client, design system) before implementing them.
 - `docs/architecture.md`: record current architecture and accepted decisions; label proposals clearly.
 
 ## General engineering rules
