@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-11. B0 (backend), B1 (base de pruebas) y F0 (frontend) implementadas, validadas localmente y commiteadas.
+**Última revisión:** 2026-12-11. B0 (backend), B1 (base de pruebas) y F0 (frontend) commiteadas; B2 (categorías) implementada y validada localmente, pendiente de commit.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -40,6 +40,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | BE-MIG-01 | ✅ | Migración users | `alembic/versions/4c0939cca21c_*` |
 | BE-MIG-02 | ✅ | Migración categories + movements | `alembic/versions/072ae66ec1ce_*` |
 | BE-MIG-03 | ✅ | Migración ownership + money/dates/audit | `alembic/versions/798da5c8dae3_*` |
+| BE-MIG-04 | ✅ | Migración FK `movements.category_id` con `ON DELETE RESTRICT` | `alembic/versions/57a9a9ae0a94_*` |
 | BE-DOC-01 | ✅ | ADR-0001 y ADR-0002 aceptados | `docs/decisions/` |
 
 ### Infraestructura / documentación
@@ -94,12 +95,12 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 
 | ID | Estado | Tarea |
 |---|---|---|
-| BE-DOM-03 | ⛔ | Servicios de categorías con filtro por `user_id` (crear/listar/editar/borrar). |
+| BE-DOM-03 | ✅ | Servicios de categorías con filtro por `user_id` (crear/listar/editar/borrar). Evidencia: `services/category_service.py`; tests de ownership en `tests/test_categories_db.py`. |
 | BE-DOM-04 | ⛔ | Servicios de movimientos con filtro por `user_id`, validaciones de `amount>0`, `occurred_at`, `currency`. |
-| BE-DOM-05 | ⛔ | Invariante: `movement.category_id` debe pertenecer al mismo usuario (ADR-0001). |
-| BE-DOM-06 | ⛔ | Rutas REST para categorías y movimientos (hoy no existen). |
+| BE-DOM-05 | ⛔ | Invariante: `movement.category_id` debe pertenecer al mismo usuario (ADR-0001). Pendiente en B3. |
+| BE-DOM-06 | 🟡 | Rutas REST de categorías implementadas (`api/categories.py`); rutas de movimientos pendientes de B3. |
 | BE-DOM-07 | ⛔ | Excluir `deleted_at IS NOT NULL` en lecturas; borrado lógico de movimientos. |
-| BE-DOM-08 | ⛔ | Impedir borrar categoría con movimientos no borrados (ADR-0002); evaluar FK `ON DELETE RESTRICT`. |
+| BE-DOM-08 | ✅ | Borrar categoría con cualquier movimiento (incluido soft-deleted) se rechaza con 409; FK `ON DELETE RESTRICT` aplicada por `57a9a9ae0a94` (ADR-0002). |
 | BE-DOM-09 | ⛔ | Redondeo `ROUND_HALF_UP` a 2 decimales en la frontera de servicio. |
 | BE-DOM-10 | ⛔ | Resúmenes/agregaciones (balance, por categoría, por período) excluyendo soft-deleted. |
 
@@ -110,7 +111,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | TEST-00 | ✅ | `backend/tests/` contiene tests focalizados de B0 (auth, JWT, CORS, password, usuarios); algunos no requieren BD. |
 | TEST-01 | ✅ | Fixtures de BD aislada: BD de test dedicada, migraciones reales, `TRUNCATE` por test, engine/sesión async y cliente ASGI (`tests/conftest.py`). |
 | TEST-02 | ✅ | Cubiertos login ok/fallido, usuario inactivo, token malformado/expirado, rol (USER/ADMIN), DELETE admin-only con desactivación, bootstrap, `/health`, preflight CORS y `DB_ECHO`. |
-| TEST-03 | ⛔ | Tests de autorización/ownership cruzado: bloqueado por B2/B3 (aún no existen endpoints de categorías/movimientos). |
+| TEST-03 | 🟡 | Ownership cruzado de categorías cubierto (`tests/test_categories_db.py`); ownership de movimientos pendiente de B3. |
 | TEST-04 | ⛔ | Tests de dinero: precisión, redondeo, totales, exclusión de soft-deleted (depende de B3/B4). |
 | TEST-05 | ✅ | Migración `upgrade head` + `downgrade base` en BD temporal única, con drop verificado en teardown. |
 
@@ -135,7 +136,8 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 Marca cada uno solo cuando se haya ejecutado de verdad.
 
 - [ ] 🔎 `docker compose up -d postgres` levanta Postgres en `5433`.
-- [x] 🔎 `uv run alembic upgrade head` aplica las 3 migraciones sobre BD limpia (verificado en BD desechable).
+- [x] 🔎 `uv run alembic upgrade head` aplica las 4 migraciones sobre BD limpia (verificado en BD desechable).
+- [x] 🔎 Migración `57a9a9ae0a94` deja `movements.category_id` con `confdeltype = 'r'` (RESTRICT) y su downgrade restaura la FK original; cubierto por la suite.
 - [x] 🔎 `uv run alembic downgrade base` revierte sin errores en BD temporal (TEST-05).
 - [ ] 🔎 La migración `798da5c8dae3` falla con mensaje claro si categories/movements tienen filas.
 - [ ] 🔎 Arranque del API y `/health` responde 200.
@@ -144,13 +146,13 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 Token expirado/malformado/inactivo devuelve 401 exacto.
 - [x] 🔎 `GET /users/` y `DELETE /users/{id}` exigen auth/rol.
 - [x] 🔎 `DELETE /users/{id}` desactiva (`active=false`) y preserva historial.
-- [ ] 🔎 Un usuario no puede leer ni escribir movimientos/categorías de otro (tras BE-DOM-03/04/05).
+- [x] 🔎 Categorías: un usuario no puede leer, editar ni borrar las de otro (movimientos pendientes de B3).
 - [ ] 🔎 `amount` con más de 2 decimales se redondea y persiste como `NUMERIC(14,2)`.
 - [ ] 🔎 Movimientos soft-deleted no aparecen en listados ni agregaciones.
-- [ ] 🔎 No se puede borrar una categoría con movimientos activos.
+- [x] 🔎 No se puede borrar una categoría con movimientos activos ni soft-deleted (409; FK RESTRICT).
 - [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
 - [x] 🔎 `ruff check .` pasa sin errores.
-- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (35 tests, BD de test aislada; ejecutado dos veces seguidas).
+- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (51 tests, BD de test aislada; ejecutado dos veces seguidas).
 - [x] 🔎 `frontend/`: `npm run lint`, `npm test` y `npm run build` pasan.
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
@@ -161,6 +163,8 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Borrado de usuario | ADR-0001: admin-only, desactivación lógica | Coincide: desactivación admin-only |
 | Estado HTTP de login | 401 real | Coincide: 401 real + `TokenResponse` |
 | Algoritmo JWT | `JWT_ALGORITHM` con allowlist | Coincide: HS256/384/512 configurable |
+| Categorías | ADR-0001: pertenecen al usuario, unicidad `(user_id, name)`, nunca confiar en `user_id` del cliente | Coincide: servicio y rutas filtran por el actor; otro usuario → 404; no se expone `user_id` |
+| Borrado de categoría | ADR-0002: categoría con movimientos no se borra | Coincide: pre-chequeo + FK `ON DELETE RESTRICT` (incluye soft-deleted) |
 | Tests | B1: fixtures de BD aislada y suite base | Coincide: `tests/conftest.py` + suite B1 sobre PostgreSQL de test |
 | Frontend | Scaffold F0 sin features | Coincide: Next.js App Router + TS, sin login/API |
 | IA/Ollama | No integrado | Coincide: sin código |
@@ -179,8 +183,8 @@ Registrar como ADR cuando se decidan:
 ## 7. Orden sugerido de trabajo
 
 1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03) — ✅ B0 completado.
-2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado; TEST-03 (ownership cruzado) queda bloqueado por B2/B3.
-3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones.
+2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre categorías; el ownership de movimientos queda para B3.
+3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías); ⛔ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04).
 5. **Frontend**: F0 ✅; F1 (cliente API + auth) ya puede avanzar contra contratos B0, previa decisión FE-02.
 6. **IA** (B7) cuando el dominio financiero esté estable.

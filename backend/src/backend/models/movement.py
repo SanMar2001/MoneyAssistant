@@ -37,12 +37,15 @@ class Movement(Base):
     )
 
     type: Mapped[MovementType] = mapped_column(
-        SQLEnum(MovementType),
+        SQLEnum(
+            MovementType,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
     )
 
     category_id: Mapped[UUID] = mapped_column(
-        ForeignKey("categories.id"),
+        ForeignKey("categories.id", ondelete="RESTRICT"),
         nullable=False,
     )
 

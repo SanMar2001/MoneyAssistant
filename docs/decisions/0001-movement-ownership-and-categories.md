@@ -50,5 +50,11 @@ user.
 ## Implementation status
 
 Schema implemented in the ORM models and applied by Alembic revision
-`798da5c8dae3`. Service-layer ownership enforcement and financial endpoints are
-still pending.
+`798da5c8dae3`.
+
+Category ownership is implemented end-to-end (B2, 2026-12-11): the service and
+routes in `services/category_service.py` / `api/categories.py` always filter by
+the authenticated principal's `user_id` (never a client-supplied one), expose no
+`user_id`, enforce per-user name uniqueness, and return 404 for foreign/unknown
+categories. Movement ownership, movement endpoints, and the
+movement-category-same-user service invariant remain pending (B3).

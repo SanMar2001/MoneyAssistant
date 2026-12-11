@@ -40,7 +40,8 @@
 
 | ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
 |---|---|---|---|---|---|
-| KI-DOM-001 | major | Abierto | FKs `Movement.category_id` / `Category` sin `ondelete`; revisar contra ADR-0002 antes de exponer borrados. | `backend/src/backend/models/` | Decidir `RESTRICT`/`SET NULL` en una migración nueva. |
+| KI-DOM-001 | major | Resuelto (2026-12-11) | FKs `Movement.category_id` / `Category` sin `ondelete`; riesgo de borrar categorías referenciadas. | `backend/src/backend/models/` | Nueva revisión `57a9a9ae0a94`: FK `fk_movements_category_id_categories` con `ON DELETE RESTRICT`; servicio y tests bloquean el borrado (incluye soft-deleted). |
 | KI-DOM-002 | minor | Abierto | `Movement.user_id` tiene índice simple y compuesto (`user_id`, `occurred_at`); posible redundancia. | `backend/src/backend/models/movement.py` | Evaluar eliminar el simple en una migración futura. |
+| KI-DOM-003 | major | Resuelto (2026-12-11) | `Movement.type` usaba `SQLEnum(MovementType)` (persistía nombres `INCOME`/`EXPENSE`) mientras el tipo PostgreSQL `movementtype` usa `income`/`expense`; insertar/leer `Movement` por ORM fallaba. | `backend/src/backend/models/movement.py` | `SQLEnum(..., values_callable=...)` persiste/lee los valores lowercase; sin cambio de esquema. Regresión en `tests/test_categories_db.py` (`test_movement_orm_roundtrip_matches_postgres_enum`). |
 | KI-API-001 | minor | Abierto | API sin versión ni metadatos; los contratos aún no son estables para F1. | `backend/src/backend/main.py` | Versionar al estabilizar B2/F1. |
 | KI-DOC-001 | minor | Abierto | Riesgo de deriva docs↔código en cada fase. | — | Mantener la regla de actualizar `status.md`, `architecture.md` y `README.md` al cerrar fase. |

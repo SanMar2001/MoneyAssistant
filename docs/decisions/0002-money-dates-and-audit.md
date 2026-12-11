@@ -57,6 +57,12 @@ auditability require deliberate choices before CRUD/reporting is built.
 
 ## Implementation status
 
-Schema implemented in the ORM models and applied by Alembic revision
-`798da5c8dae3`. Service-layer validation, ledger APIs, and soft-delete query
-filtering are still pending.
+Schema implemented in the ORM models and applied by Alembic revisions
+`798da5c8dae3` and `57a9a9ae0a94`.
+
+Category deletion (B2, 2026-12-11): `57a9a9ae0a94` applies `ON DELETE RESTRICT`
+on `movements.category_id`; the category service also pre-checks references and
+maps the failure to HTTP 409. Because the FK is unconditional, **soft-deleted
+movement references also block hard deletion of a category** (the reference is
+kept for audit/history). Movement service validation, movement APIs, and
+soft-delete query filtering remain pending (B3).

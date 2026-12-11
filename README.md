@@ -23,13 +23,18 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Admin-only user listing and deactivation, real HTTP 401 login failures, settings-driven JWT/CORS/DB echo, and centralized duplicate-email handling.
 - CLI bootstrap for the first admin (no HTTP endpoint).
 - Focused backend tests for auth, authorization, JWT, CORS, deactivation, and password validation.
+- Owner-scoped Category CRUD (create/list/update/delete) with per-user name uniqueness and a 409 when deleting a category that any movement references.
+- PostgreSQL migration enforcing `ON DELETE RESTRICT` on `movements.category_id`.
 - SQLAlchemy async database setup.
-- Alembic migrations for users, categories, and movements.
+- Alembic migrations for users, categories, and movements (including ownership/money/date/audit and the category FK delete rule).
 - PostgreSQL development service via Docker Compose.
 - Initial Category and Movement ORM models.
 - Minimal Next.js (App Router + TypeScript) frontend scaffold with lint and tests.
 
-Authentication hardening (B0) is in place, but ledger endpoints and the full test suite are still pending. Do not treat the current API as production-ready or expose it to an untrusted network.
+Authentication hardening (B0), the isolated test suite (B1), and category
+ownership/delete rules (B2) are in place. Movement and summary endpoints are
+still pending (B3/B4), so do not treat the current API as production-ready or
+expose it to an untrusted network.
 
 ## Repository layout
 
@@ -166,7 +171,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for phase B0.
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category ownership. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
 
 ```bash
 cd backend
@@ -174,7 +179,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Last verified during B0 validation: `18 passed` and `All checks passed!` (no database required).
+Last verified for B2: `51 passed` (twice in a row) and `All checks passed!`. PostgreSQL must be running; the suite does not use the development database.
 
 ### Frontend (scaffold)
 
@@ -202,8 +207,12 @@ This is a description of routes found in the current code, not a promise of stab
 | POST | `/users/` | Create a user; ADMIN only |
 | GET | `/users/` | List users; ADMIN only |
 | DELETE | `/users/{user_id}` | Deactivate a user (`active=false`); ADMIN only; hard delete is not exposed |
+| POST | `/categories/` | Create a category for the authenticated user; 201 |
+| GET | `/categories/` | List only the authenticated user's categories; 200 |
+| PATCH | `/categories/{category_id}` | Rename the authenticated user's category; 200; missing/foreign → 404, duplicate → 409 |
+| DELETE | `/categories/{category_id}` | Delete an empty category; 200; missing/foreign → 404, has movements → 409 |
 
-Login failures use real HTTP 401. Admin routes require authentication and the ADMIN role. `DELETE /users/{user_id}` is a soft deactivation per ADR-0001.
+Login failures use real HTTP 401. Admin routes require authentication and the ADMIN role. `DELETE /users/{user_id}` is a soft deactivation per ADR-0001. Category routes require any authenticated user (admins see only their own rows) and never accept or return `user_id`.
 
 ## Data model snapshot
 
@@ -214,9 +223,12 @@ Login failures use real HTTP 401. Admin routes require authentication and the AD
 Ownership, category scoping, money/dates/audit, and soft-delete follow
 [ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md) and
 [ADR-0002](docs/decisions/0002-money-dates-and-audit.md). The schema is
-implemented in the ORM and applied by Alembic revision `798da5c8dae3`.
-Service-layer ownership enforcement and ledger endpoints are still pending, so
-do not assume the API safely supports private per-user ledgers yet.
+implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
+`57a9a9ae0a94` (the latter sets `ON DELETE RESTRICT` on
+`movements.category_id`). Category service-layer ownership and routes are
+implemented; movement service-layer ownership and movement endpoints are still
+pending (B3), so do not assume the API safely supports private per-user ledgers
+yet.
 
 ## Security notes
 

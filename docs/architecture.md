@@ -19,8 +19,8 @@ flowchart TD
     Client["HTTP client / API docs"]
     UI["Next.js scaffold<br/>frontend/ (F0, no features)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
-    Auth["Auth and user routers"]
-    Services["User service"]
+    Auth["Auth, user, category routers"]
+    Services["User & category services"]
     ORM["SQLAlchemy async models"]
     DB[("PostgreSQL")]
     Migrations["Alembic"]
@@ -100,7 +100,9 @@ HTTP boundary:
 - Translate domain/service outcomes into appropriate HTTP status codes.
 - Do not embed multi-step business rules or direct model inference here.
 
-Current routers: `auth.py`, `users.py`. Financial movement/category routes do not yet exist.
+Current routers: `auth.py`, `users.py`, `categories.py`. Category
+create/list/update/delete routes exist and are scoped to the authenticated
+owner; movement routes do not exist yet (planned for B3).
 
 ### `api/dependencies.py`
 
@@ -128,11 +130,14 @@ Current models:
 - `Movement`
 
 Ownership, category scoping, money representation, event dates, and soft-delete
-are implemented in the ORM and applied by Alembic revision `798da5c8dae3` (see
+are implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
+`57a9a9ae0a94` (see
 [ADR-0001](decisions/0001-movement-ownership-and-categories.md) and
-[ADR-0002](decisions/0002-money-dates-and-audit.md)). Ledger endpoints and
-service-layer ownership enforcement are not implemented yet; do not expose
-ledger operations until those are in place.
+[ADR-0002](decisions/0002-money-dates-and-audit.md)). Category service-layer
+ownership and the `ON DELETE RESTRICT` FK on `movements.category_id` are
+implemented (B2). Movement service-layer ownership and movement ledger endpoints
+are not implemented yet; do not expose movement operations until those are in
+place.
 
 ### `schemas/`
 
@@ -140,7 +145,14 @@ Pydantic request/response shapes. Keep API schemas distinct from ORM entities. E
 
 ### `services/`
 
-Application/business operations. `user_service.py` currently handles user creation, listing, deactivation (never hard delete), and credential authentication. Keep transaction boundaries and domain validation explicit as financial services are introduced.
+Application/business operations. `user_service.py` handles user creation,
+listing, deactivation (never hard delete), and credential authentication.
+`category_service.py` handles owner-scoped category create/list/update/delete:
+every query filters by the actor's `user_id` (never a client-supplied one),
+duplicates surface as a domain error mapped to HTTP 409, and deletion is blocked
+when any movement (including soft-deleted) references the category. Keep
+transaction boundaries and domain validation explicit as movement services are
+introduced.
 
 ### `exceptions/`
 
@@ -158,6 +170,9 @@ Migration chain currently includes:
 1. `4c0939cca21c_create_users_table`
 2. `072ae66ec1ce_create_categories_and_movements_tables`
 3. `798da5c8dae3_add_ownership_money_dates_audit_to_categories_and_movements`
+4. `57a9a9ae0a94_set_category_fk_on_delete_restrict` (FK
+   `fk_movements_category_id_categories`, `ON DELETE RESTRICT`; downgrade
+   restores the original `movements_category_id_fkey` with default NO ACTION)
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 
@@ -176,8 +191,13 @@ Current mechanisms:
 - `UserCreate` enforces a minimum 8-character, non-whitespace password; bootstrap reuses the same validation.
 - CORS is settings-driven and centralized handlers map known domain errors (e.g. duplicate email → 409).
 
+Category routes (`/categories`) require any authenticated user; admin is not
+special and is scoped to its own rows. Missing, foreign, and unknown category IDs
+all return 404 so existence is not leaked; duplicate names and categories with
+movements return 409.
+
 Remaining gaps:
-- Full B1 test suite: isolated DB fixtures, inactive/expired/malformed tokens, and migration upgrade/downgrade.
+- Movement ownership/endpoints (B3); soft-delete filtering and money validation are still pending.
 - Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
 - Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
 
@@ -191,6 +211,10 @@ Settled decisions:
   `type`, `currency` defaulting to `COP`, `occurred_at` separate from
   `created_at`, and soft-delete for movements. See
   [ADR-0002](decisions/0002-money-dates-and-audit.md).
+- **Category deletion:** `movements.category_id` uses `ON DELETE RESTRICT`;
+  deleting a category referenced by any movement (active or soft-deleted) is
+  rejected with 409. Soft-deleted movements intentionally still block deletion
+  because the reference is part of the audit history.
 
 Still open:
 
