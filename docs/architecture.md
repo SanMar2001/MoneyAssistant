@@ -1,0 +1,237 @@
+# MoneyAssistant architecture
+
+**Status:** living document. It separates the tracked implementation from intended design. Revisit decisions as the product resumes development.
+
+## 1. Product context
+
+MoneyAssistant is intended to be a local-first personal finance application with a conventional UI and an AI assistant for natural-language interaction with a user's financial records.
+
+The design objective is not to delegate financial correctness to the model. The backend remains the authority for authentication, authorization, validation, calculations, persistence, and business rules. The model may interpret requests and select from explicitly exposed tools; the backend decides whether those operations are valid and permitted.
+
+## 2. System snapshot
+
+### Implemented today
+
+```mermaid
+flowchart TD
+    Client["HTTP client / API docs"]
+    API["FastAPI app<br/>backend/src/backend/main.py"]
+    Auth["Auth and user routers"]
+    Services["User service"]
+    ORM["SQLAlchemy async models"]
+    DB[("PostgreSQL")]
+    Migrations["Alembic"]
+
+    Client --> API
+    API --> Auth
+    Auth --> Services
+    Services --> ORM
+    ORM --> DB
+    Migrations -. schema changes .-> DB
+```
+
+### Intended direction (not yet implemented)
+
+```mermaid
+flowchart TD
+    UI["Web frontend<br/>framework not finalized"]
+    API["FastAPI REST API"]
+    AuthZ["Authentication + owner authorization"]
+    Domain["Financial domain services"]
+    DB[("PostgreSQL")]
+    AI["Local inference service<br/>Ollama considered"]
+    Agent["Assistant orchestration / tool registry"]
+    Tools["Explicit typed tools"]
+
+    UI --> API
+    API --> AuthZ --> Domain --> DB
+    UI --> API
+    UI --> Agent
+    Agent --> AI
+    AI --> Agent
+    Agent --> Tools
+    Tools --> Domain
+```
+
+The future assistant may be deployed as a backend orchestration component or a separately isolated service. Do not decide this by adding ad hoc model calls inside route handlers. Evaluate deployment, observability, tool permissions, latency, and failure isolation first.
+
+## 3. Repository structure
+
+```text
+MoneyAssistant/
+├── README.md
+├── AGENTS.md
+├── docker-compose.yml
+├── frontend/                 # no implementation yet; contains agent instructions only
+├── backend/
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── alembic.ini
+│   ├── alembic/
+│   │   ├── env.py
+│   │   └── versions/
+│   └── src/backend/
+│       ├── main.py
+│       ├── api/              # HTTP routers and dependencies
+│       ├── core/             # settings, DB, security, roles
+│       ├── exceptions/
+│       ├── models/           # SQLAlchemy ORM
+│       ├── schemas/          # Pydantic contracts
+│       └── services/         # application/business operations
+└── docs/
+    └── architecture.md
+```
+
+## 4. Backend layers
+
+### `main.py`
+
+Creates the FastAPI app, registers routers, and currently exposes `/health`. Keep app composition here; avoid business logic.
+
+### `api/`
+
+HTTP boundary:
+- Parse/validate request payloads through Pydantic.
+- Declare dependencies such as database session and authenticated principal.
+- Translate domain/service outcomes into appropriate HTTP status codes.
+- Do not embed multi-step business rules or direct model inference here.
+
+Current routers: `auth.py`, `users.py`. Financial movement/category routes do not yet exist.
+
+### `api/dependencies.py`
+
+Contains bearer-token parsing, current-user resolution, and role-check dependency. Extend authorization carefully; a role check alone is insufficient for personal data—record ownership must also be enforced.
+
+### `core/`
+
+- `config.py`: Pydantic Settings.
+- `database.py`: async engine/session factory and request-scoped session dependency.
+- `security.py`: password hashing/verification and JWT creation.
+- `roles.py`: role enum.
+
+Configuration currently expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`. Token code currently hardcodes HS256 despite the algorithm setting; reconcile this before relying on configurability.
+
+### `models/`
+
+SQLAlchemy persistence models and shared declarative `Base`.
+
+Current models:
+- `User`
+- `Category`
+- `Movement`
+
+At present, `Category` is global and `Movement` has a category FK but no user FK. This is a critical unresolved domain boundary, not an intentional multi-tenant design. Decide whether categories are system defaults, user-owned, or both, and make each financial movement's ownership explicit before exposing ledger operations.
+
+### `schemas/`
+
+Pydantic request/response shapes. Keep API schemas distinct from ORM entities. Ensure secrets and internal fields (especially password hashes) never appear in response models.
+
+### `services/`
+
+Application/business operations. `user_service.py` currently handles user creation, listing, deletion, and credential authentication. Keep transaction boundaries and domain validation explicit as financial services are introduced.
+
+### `exceptions/`
+
+Domain/application exceptions intended to be translated into HTTP responses. Prefer centralized exception handlers or consistent router translation over returning status codes inside JSON while leaving the actual HTTP status at 200.
+
+## 5. Persistence and migrations
+
+- PostgreSQL is the relational source of truth.
+- API database access uses SQLAlchemy async with `asyncpg`.
+- Alembic reads model metadata and manages schema migrations.
+- Compose maps host `5433` to container `5432`.
+- The existing Compose volume is named `personal-manager-postgres-data`; avoid renaming it casually because it can affect local data continuity.
+
+Migration chain currently includes:
+1. `4c0939cca21c_create_users_table`
+2. `072ae66ec1ce_create_categories_and_movements_tables`
+
+Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
+
+## 6. Authentication and authorization
+
+Current mechanisms:
+- Password hashing through `pwdlib`'s recommended hasher (Argon2 support is installed).
+- JWT bearer tokens.
+- Current-user dependency loads the user from DB and rejects inactive accounts.
+- Role enum includes `admin` and `user`.
+
+Current implementation gaps to address:
+- `GET /users/` has no authentication dependency.
+- `DELETE /users/{user_id}` has no authentication or role dependency.
+- `POST /auth/login` returns a `status` JSON field for failure rather than reliably setting the HTTP status.
+- `POST /users/` catches duplicate email but other paths and errors need consistent handling.
+- User deletion/administrative policy should be explicit (admin-only? self-delete? soft delete?).
+- JWT algorithm setting and hardcoded HS256 should be aligned.
+- Add tests for inactive users, malformed/expired tokens, role denial, and duplicate accounts.
+
+## 7. Financial domain design guardrails
+
+Before implementing meaningful finance features, settle and document:
+
+- **Ownership:** each movement belongs to one user; all queries/mutations enforce owner scope.
+- **Category semantics:** global seeded categories, per-user categories, or a hybrid.
+- **Money representation:** use Decimal/fixed precision, not binary floating point; define currency per account/ledger and rounding.
+- **Accounts:** decide whether transactions are associated with cash/bank/credit accounts and whether transfers are modeled separately from income/expense.
+- **Dates:** distinguish transaction date from created/recorded timestamp; current `created_at` alone is not sufficient as a financial event date.
+- **Auditability:** decide correction/deletion policy, history, and reconciliation requirements.
+- **Budgets and recurring transactions:** separate future capabilities from the initial transaction CRUD scope.
+
+Avoid prematurely adding complex abstractions, but do not let a simplistic schema silently constrain correctness.
+
+## 8. AI integration boundary (planned)
+
+Potential local model runtime: Ollama, with Qwen 3.5 9B previously considered. No runtime integration exists in this repository yet.
+
+Recommended conceptual flow:
+1. User sends a natural-language request.
+2. Assistant layer interprets intent and selects a declared tool, if appropriate.
+3. Tool arguments are validated using typed schemas.
+4. Backend verifies user identity, ownership, permissions, and domain invariants.
+5. A service performs the operation and commits it.
+6. The assistant receives only the minimum result needed to formulate a response.
+7. Mutating or ambiguous actions should require explicit confirmation, with idempotency safeguards where applicable.
+
+The model must not:
+- Receive database credentials.
+- execute arbitrary SQL;
+- bypass service validation or ownership filters;
+- decide authorization;
+- fabricate balances or transaction results;
+- perform a mutation solely because prompt text says it is authorized.
+
+Treat prompt injection, malformed tool arguments, hallucinated tool names, model timeouts, and local inference unavailability as normal failure modes.
+
+## 9. Frontend
+
+The `frontend/` directory has no implementation yet (it contains only agent instructions). Next.js has been discussed as a candidate, but the repository does not yet establish:
+- App Router vs Pages Router;
+- TypeScript configuration;
+- package manager;
+- UI/component library;
+- styling approach;
+- state management;
+- auth/token storage strategy.
+
+Choose and record these before scaffolding. Any browser-based auth design must consider XSS/CSRF and avoid exposing long-lived secrets to JavaScript unnecessarily. Frontend route guards are UX only; backend authorization is mandatory.
+
+## 10. Local development topology
+
+- Root `.env`: Compose interpolation for PostgreSQL container.
+- `backend/.env`: backend Pydantic settings when working directory is `backend/`.
+- PostgreSQL container port 5432, host port 5433.
+- FastAPI development server defaults to host port 8000.
+- Run Alembic and Uvicorn from `backend/` so the relative `.env` path resolves as intended.
+
+Be careful: Pydantic Settings' `env_file=".env"` is relative to the process working directory. If commands are launched from repository root, `backend/.env` may not be loaded. Either keep documented working-directory discipline or make settings path resolution robust.
+
+## 11. Architecture decisions to record (ADRs)
+
+Create short ADRs under `docs/decisions/` when deciding:
+- Frontend framework/tooling and authentication strategy.
+- User-owned vs global categories and movement ownership.
+- Financial precision/currency/account model.
+- AI orchestration location, model runtime, tool schema, and confirmation policy.
+- Data backup/export and privacy boundaries.
+
+Each ADR should include context, decision, alternatives, consequences, and date/status.

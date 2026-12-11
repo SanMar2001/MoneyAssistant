@@ -1,0 +1,53 @@
+# Repository instructions for coding agents
+
+These instructions apply repository-wide. Read the nearest scoped `AGENTS.md` before editing a subsystem.
+
+## Ground truth and honesty
+
+- Inspect the code and configuration before changing or documenting behavior.
+- Distinguish **implemented**, **planned**, and **proposed**. Do not present roadmap items as working features.
+- `frontend/` is currently empty; do not assume a framework, package manager, routing mode, design system, or state library has been selected. Next.js has been discussed but is not yet committed as an implementation decision.
+- Local Ollama/Qwen inference has been discussed but is not implemented in the tracked code.
+- Before expanding financial features, review the missing ownership/tenant scope in Category and Movement.
+
+## Repository boundaries
+
+- `backend/`: Python API, persistence, authentication, migrations, and domain services. Follow `backend/AGENTS.md`.
+- `frontend/`: currently a placeholder. If initialized, follow `frontend/AGENTS.md` and first confirm the chosen stack.
+- `docs/architecture.md`: record current architecture and accepted decisions; label proposals clearly.
+
+## General engineering rules
+
+1. Prefer small, focused changes over broad rewrites.
+2. Preserve existing conventions unless the task explicitly calls for a change.
+3. Do not add dependencies without explaining why they are needed and updating the relevant lockfile.
+4. Do not commit secrets, real `.env` files, personal data, credentials, tokens, or database dumps.
+5. Never weaken authentication or authorization to make a test/demo pass.
+6. Validate all external input. Do not trust client-side checks or LLM-generated arguments.
+7. Keep HTTP concerns in API/router code, business rules in services/domain code, persistence in models/repositories as the project evolves, and configuration in `core`.
+8. Do not let an LLM generate or execute arbitrary SQL. AI actions must call explicitly exposed, validated backend tools/services.
+9. Financial data must be scoped to the authenticated owner. Do not implement cross-user reads/writes or global listing endpoints for private data.
+10. Avoid floats for money in future domain/API design; prefer a deliberate decimal/fixed-precision representation and document currency/rounding rules. Existing `Movement.amount` is currently a float and should not be silently changed without a migration plan.
+11. Add or update tests for behavior changes, especially authentication, authorization, ownership, amounts, and migration behavior.
+12. Update README/architecture docs if setup, routes, data model, dependencies, or architecture change.
+
+## Before making changes
+
+- Check `git status` and avoid overwriting user work.
+- Inspect relevant files, tests, migration history, and configuration.
+- Identify whether the task changes an existing behavior or introduces a planned feature.
+- If a security/domain decision is unresolved, state the assumption or ask rather than inventing a product rule.
+
+## Before finishing
+
+- Run focused tests and relevant lint/type checks available in the affected workspace.
+- Report commands run and any that could not be run.
+- Summarize important files changed, migrations required, assumptions, and residual risks.
+- Never claim tests passed if they were not executed.
+
+## Git and migrations
+
+- Do not rewrite shared history or force-push unless explicitly requested.
+- Do not edit an already-applied Alembic migration to change schema history; create a new revision.
+- Review generated migration scripts manually, including enum handling, constraints, indexes, downgrade behavior, and data preservation.
+- Do not run destructive database commands or drop user data without explicit confirmation.
