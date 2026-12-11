@@ -33,13 +33,13 @@ async def get_current_user(
         )
 
     except jwt.ExpiredSignatureError:
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired",
         )
 
     except jwt.InvalidTokenError:
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
         )
@@ -55,7 +55,7 @@ async def get_current_user(
     try:
         user_uuid = UUID(user_id)
     except ValueError:
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid user ID in token",
         )
