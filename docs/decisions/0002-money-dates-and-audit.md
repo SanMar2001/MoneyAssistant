@@ -57,4 +57,6 @@ auditability require deliberate choices before CRUD/reporting is built.
 
 ## Implementation status
 
-Decision recorded. Schema migration and endpoint changes are pending.
+Schema implemented in the ORM models and applied by Alembic revision
+`798da5c8dae3`. Service-layer validation, ledger APIs, and soft-delete query
+filtering are still pending.

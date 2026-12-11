@@ -49,4 +49,6 @@ user.
 
 ## Implementation status
 
-Decision recorded. Schema migration and endpoint changes are pending.
+Schema implemented in the ORM models and applied by Alembic revision
+`798da5c8dae3`. Service-layer ownership enforcement and financial endpoints are
+still pending.

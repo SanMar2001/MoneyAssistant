@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import CHAR, Date, DateTime, ForeignKey, Index, Numeric, String, text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -20,10 +21,19 @@ class MovementType(str, Enum):
 
 class Movement(Base):
     __tablename__ = "movements"
+    __table_args__ = (
+        Index("ix_movements_user_id_occurred_at", "user_id", "occurred_at"),
+    )
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         default=uuid4,
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
     )
 
     type: Mapped[MovementType] = mapped_column(
@@ -45,8 +55,27 @@ class Movement(Base):
         nullable=True,
     )
 
-    amount: Mapped[float] = mapped_column(
+    amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2),
         nullable=False,
+    )
+
+    currency: Mapped[str] = mapped_column(
+        CHAR(3),
+        nullable=False,
+        default="COP",
+        server_default=text("'COP'"),
+    )
+
+    occurred_at: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+        default=date.today,
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

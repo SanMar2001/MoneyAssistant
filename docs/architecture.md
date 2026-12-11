@@ -120,10 +120,12 @@ Current models:
 - `Category`
 - `Movement`
 
-Ownership and category semantics are decided in
-[ADR-0001](decisions/0001-movement-ownership-and-categories.md): movements and
-categories will be user-owned. The ORM schema does not implement this yet; a
-migration is pending. Do not expose ledger operations until it is applied.
+Ownership, category scoping, money representation, event dates, and soft-delete
+are implemented in the ORM and applied by Alembic revision `798da5c8dae3` (see
+[ADR-0001](decisions/0001-movement-ownership-and-categories.md) and
+[ADR-0002](decisions/0002-money-dates-and-audit.md)). Ledger endpoints and
+service-layer ownership enforcement are not implemented yet; do not expose
+ledger operations until those are in place.
 
 ### `schemas/`
 
@@ -148,6 +150,7 @@ Domain/application exceptions intended to be translated into HTTP responses. Pre
 Migration chain currently includes:
 1. `4c0939cca21c_create_users_table`
 2. `072ae66ec1ce_create_categories_and_movements_tables`
+3. `798da5c8dae3_add_ownership_money_dates_audit_to_categories_and_movements`
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 

@@ -171,10 +171,15 @@ The login handler currently returns an object containing a `status` field instea
 ## Data model snapshot
 
 - **User:** UUID, optional full name, unique email, password hash, role, created timestamp, active flag.
-- **Category:** UUID and unique name.
-- **Movement:** UUID, income/expense type, category reference, optional description, amount, timestamp.
+- **Category:** UUID, owner (`user_id`), and name; unique per owner (`user_id`, `name`).
+- **Movement:** UUID, owner (`user_id`), income/expense type, category reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`.
 
-Ownership and category semantics are decided ([ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md)): movements and categories will be user-owned, and money/dates/audit follow [ADR-0002](docs/decisions/0002-money-dates-and-audit.md). The ORM schema does not implement these yet (migration pending). Do not assume the current schema safely supports private per-user ledgers until the migration is applied.
+Ownership, category scoping, money/dates/audit, and soft-delete follow
+[ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md) and
+[ADR-0002](docs/decisions/0002-money-dates-and-audit.md). The schema is
+implemented in the ORM and applied by Alembic revision `798da5c8dae3`.
+Service-layer ownership enforcement and ledger endpoints are still pending, so
+do not assume the API safely supports private per-user ledgers yet.
 
 ## Security notes
 
