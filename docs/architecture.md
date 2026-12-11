@@ -2,6 +2,8 @@
 
 **Status:** living document. It separates the tracked implementation from intended design. Revisit decisions as the product resumes development.
 
+> Work log, known defects, and the "done / pending / to validate" checklist live in [status.md](status.md). Keep that file current as implementation changes.
+
 ## 1. Product context
 
 MoneyAssistant is intended to be a local-first personal finance application with a conventional UI and an AI assistant for natural-language interaction with a user's financial records.

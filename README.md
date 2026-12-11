@@ -202,6 +202,8 @@ do not assume the API safely supports private per-user ledgers yet.
 
 ## Documentation
 
+- [Project status and traceability](docs/status.md) — what is done, broken, pending, and needs validation
+- [Roadmap by milestones](docs/roadmap.md) — backend and frontend phases with priorities and exit criteria
 - [Architecture and decisions](docs/architecture.md)
 - [Decision records](docs/decisions/)
 - [Root agent instructions](AGENTS.md)
