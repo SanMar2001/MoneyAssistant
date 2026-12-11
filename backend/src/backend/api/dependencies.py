@@ -8,9 +8,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.config import settings
 from backend.core.database import get_db
 from backend.core.roles import UserRole
+from backend.core.security import decode_access_token
 from backend.models.user import User
 
 security = HTTPBearer()
@@ -26,11 +26,7 @@ async def get_current_user(
     token = credentials.credentials
 
     try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=["HS256"],
-        )
+        payload = decode_access_token(token)
 
     except jwt.ExpiredSignatureError:
         raise HTTPException(  # noqa: B904

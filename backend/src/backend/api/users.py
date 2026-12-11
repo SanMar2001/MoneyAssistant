@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
@@ -7,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.dependencies import get_current_user, require_role
 from backend.core.database import get_db
 from backend.core.roles import UserRole
-from backend.exceptions.user import EmailAlreadyExistsError
 from backend.models.user import User
 from backend.schemas.common import ApiResponse
 from backend.schemas.user import UserCreate, UserResponse
@@ -42,29 +42,18 @@ async def create_user_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
 ):
-    try:
-        user = await create_user(db, user_data)
+    user = await create_user(db, user_data)
 
-        return {
-            "status": status.HTTP_201_CREATED,
-            "body": user,
-        }
-
-    except EmailAlreadyExistsError:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "status": status.HTTP_409_CONFLICT,
-                "body": {
-                    "message": "A user with this email already exists",
-                },
-            },
-        )
+    return {
+        "status": status.HTTP_201_CREATED,
+        "body": user,
+    }
 
 
 @router.get("/", response_model=ApiResponse[list[UserResponse]])
 async def get_users_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
 ):
     users = await get_users(db)
     return {
@@ -75,8 +64,9 @@ async def get_users_endpoint(
 
 @router.delete("/{user_id}", response_model=ApiResponse[UserResponse | None])
 async def delete_user_endpoint(
-    user_id: str,
+    user_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
 ):
     user = await delete_user(db, user_id)
     if user is None:

@@ -1,6 +1,8 @@
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
+
+MIN_PASSWORD_LENGTH = 8
 
 
 class UserCreate(BaseModel):
@@ -8,10 +10,16 @@ class UserCreate(BaseModel):
     password: str
     full_name: str | None
 
-
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        """Require minimum length and at least one non-whitespace character."""
+        if len(value) < MIN_PASSWORD_LENGTH or not value.strip():
+            raise ValueError(
+                f"Password must be at least {MIN_PASSWORD_LENGTH} characters "
+                "and must not be whitespace-only"
+            )
+        return value
 
 
 class UserResponse(BaseModel):

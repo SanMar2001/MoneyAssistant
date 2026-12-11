@@ -1,21 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.database import get_db
 from backend.core.security import create_access_token
-from backend.schemas.user import UserLogin
+from backend.schemas.auth import LoginRequest, TokenResponse
 from backend.services.user_service import authenticate_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/login")
+@router.post("/login", response_model=TokenResponse)
 async def login(
-    credentials: UserLogin,
+    credentials: LoginRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-):
+) -> TokenResponse:
     user = await authenticate_user(
         db,
         credentials.email,
@@ -23,22 +23,11 @@ async def login(
     )
 
     if user is None:
-        return {
-            "status": status.HTTP_401_UNAUTHORIZED,
-            "body": {
-                "message": "Invalid email or password",
-            },
-        }
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
 
-    access_token = create_access_token(
-        {"sub": str(user.id), "email": user.email, "role": user.role}
-    )
+    access_token = create_access_token({"sub": str(user.id)})
 
-    return {
-        "status": status.HTTP_200_OK,
-        "body": {
-            "message": "Login successful",
-            "access_token": access_token,
-            "token_type": "bearer",
-        },
-    }
+    return TokenResponse(access_token=access_token)
