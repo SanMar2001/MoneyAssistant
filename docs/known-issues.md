@@ -15,14 +15,14 @@
 
 | ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
 |---|---|---|---|---|---|
-| KI-BE-001 | minor | Abierto | Tests de B0 aceptan 401 **o** 403 donde el comportamiento real es 401; el assert de `password_hash` usa un mock sin hash (pasa de forma vacía). | `backend/tests/test_users.py` | Fijar 401 exacto y usar un `User` real con hash en el assert. |
+| KI-BE-001 | minor | Resuelto (2026-12-11) | Tests de B0 aceptan 401 **o** 403 donde el comportamiento real es 401; el assert de `password_hash` usa un mock sin hash (pasa de forma vacía). | `backend/tests/test_users.py`, `backend/tests/test_users_db.py`, `backend/tests/test_auth_db.py` | `HTTPBearer(auto_error=False)` devuelve 401 exacto (con `WWW-Authenticate: Bearer`); asserts con `User` real y `password_hash` ausente en respuestas. |
 | KI-BE-002 | major | Abierto | CORS permite configurar `CORS_ORIGINS=["*"]` junto con `allow_credentials=True`. | `backend/src/backend/main.py` | Rechazar wildcard con credenciales o hacer configurable `allow_credentials`. |
 | KI-BE-003 | major | Abierto | El bootstrap se niega si existe **cualquier** admin, incluso inactivo; posible lockout sin recuperación. | `backend/src/backend/cli/bootstrap_admin.py` | Definir política de recuperación / último admin activo. |
 | KI-BE-004 | minor | Abierto | `JWT_SECRET_KEY` no valida longitud; PyJWT emite warning con claves cortas. | `backend/src/backend/core/config.py` | Validar longitud mínima al arrancar. |
 | KI-BE-005 | minor | Abierto | `--password` expone la contraseña en el historial de shell/args (el prompt es la alternativa segura). | `backend/src/backend/cli/bootstrap_admin.py` | Documentar y preferir prompt; evaluar env/secret manager. |
-| KI-BE-006 | major | Abierto | Alembic pasa `database_url` sin escapar a `configparser`; contraseñas con `%` rompen el arranque. Preexistente, no de B0. | `backend/alembic/env.py` | Escapar/normalizar la URL o documentar la restricción. |
-| KI-BE-007 | minor | Abierto | Faltan tests de: usuario inactivo, token expirado/malformado, downgrade de migraciones, bootstrap, preflight CORS y `DB_ECHO`. | `backend/tests/` | Cubrir en B1 (fixtures + suite base). |
-| KI-BE-008 | minor | Abierto | `/health` y el arranque real con `uvicorn` no se han ejercitado en la validación; solo import de la app y `TestClient`. | — | Validar arranque + `/health` en B1. |
+| KI-BE-006 | major | Abierto | Alembic pasa `database_url` sin escapar a `configparser`; contraseñas con `%` rompen el arranque. Preexistente, no de B0. | `backend/alembic/env.py` | Escapar/normalizar la URL o documentar la restricción. B1 lo evita preservando la URL cruda y usando nombres temporales sin `%`; `env.py` sigue sin arreglar. |
+| KI-BE-007 | minor | Resuelto (2026-12-11) | Faltan tests de: usuario inactivo, token expirado/malformado, downgrade de migraciones, bootstrap, preflight CORS y `DB_ECHO`. | `backend/tests/` | Suite B1 añade inactivo, expirado/malformado, downgrade, bootstrap, preflight CORS y `DB_ECHO`. |
+| KI-BE-008 | minor | Parcial (2026-12-11) | `/health` y el arranque real con `uvicorn` no se han ejercitado en la validación; solo import de la app y `TestClient`. | `backend/tests/test_auth_db.py` | `/health` cubierto vía ASGI (`ASGITransport`). El arranque real con `uvicorn` sigue pendiente de validación manual (no automatizado). |
 | KI-BE-009 | minor | Abierto | Sin política de auto-desactivación del último admin. | ADR-0001 lo difiere | Decidir y documentar. |
 
 ## Frontend

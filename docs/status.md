@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-11. Fases B0 (backend) y F0 (frontend) implementadas y validadas por testers independientes; cambios locales pendientes de commit.
+**Última revisión:** 2026-12-11. B0 (backend), B1 (base de pruebas) y F0 (frontend) implementadas, validadas localmente y commiteadas.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -107,12 +107,12 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 
 | ID | Estado | Tarea |
 |---|---|---|
-| TEST-00 | ✅ | `backend/tests/` contiene tests focalizados de B0 (auth, JWT, CORS, password, usuarios); no requieren BD. |
-| TEST-01 | ⛔ | Fixtures de BD aislada y configuración de test. |
-| TEST-02 | 🟡 | Cubiertos login ok/fallido, rol, JWT y CORS; faltan inactivo, expirado/malformado y bootstrap (B1). |
-| TEST-03 | ⛔ | Tests de autorización/ownership: acceso cruzado entre usuarios. |
-| TEST-04 | ⛔ | Tests de dinero: precisión, redondeo, totales, exclusión de soft-deleted. |
-| TEST-05 | ⛔ | Tests de migraciones (upgrade/downgrade) sobre BD limpia. |
+| TEST-00 | ✅ | `backend/tests/` contiene tests focalizados de B0 (auth, JWT, CORS, password, usuarios); algunos no requieren BD. |
+| TEST-01 | ✅ | Fixtures de BD aislada: BD de test dedicada, migraciones reales, `TRUNCATE` por test, engine/sesión async y cliente ASGI (`tests/conftest.py`). |
+| TEST-02 | ✅ | Cubiertos login ok/fallido, usuario inactivo, token malformado/expirado, rol (USER/ADMIN), DELETE admin-only con desactivación, bootstrap, `/health`, preflight CORS y `DB_ECHO`. |
+| TEST-03 | ⛔ | Tests de autorización/ownership cruzado: bloqueado por B2/B3 (aún no existen endpoints de categorías/movimientos). |
+| TEST-04 | ⛔ | Tests de dinero: precisión, redondeo, totales, exclusión de soft-deleted (depende de B3/B4). |
+| TEST-05 | ✅ | Migración `upgrade head` + `downgrade base` en BD temporal única, con drop verificado en teardown. |
 
 ### 3.4 Frontend
 
@@ -136,12 +136,12 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 
 - [ ] 🔎 `docker compose up -d postgres` levanta Postgres en `5433`.
 - [x] 🔎 `uv run alembic upgrade head` aplica las 3 migraciones sobre BD limpia (verificado en BD desechable).
-- [ ] 🔎 `uv run alembic downgrade base` revierte sin errores (probar en BD de prueba).
+- [x] 🔎 `uv run alembic downgrade base` revierte sin errores en BD temporal (TEST-05).
 - [ ] 🔎 La migración `798da5c8dae3` falla con mensaje claro si categories/movements tienen filas.
 - [ ] 🔎 Arranque del API y `/health` responde 200.
-- [ ] 🔎 Login con credenciales válidas devuelve token usable en `/users/me`.
+- [x] 🔎 Login con credenciales válidas devuelve token usable en `/users/me`.
 - [x] 🔎 Login inválido devuelve HTTP 401 real.
-- [ ] 🔎 Token expirado/malformado/inactivo devuelve 401.
+- [x] 🔎 Token expirado/malformado/inactivo devuelve 401 exacto.
 - [x] 🔎 `GET /users/` y `DELETE /users/{id}` exigen auth/rol.
 - [x] 🔎 `DELETE /users/{id}` desactiva (`active=false`) y preserva historial.
 - [ ] 🔎 Un usuario no puede leer ni escribir movimientos/categorías de otro (tras BE-DOM-03/04/05).
@@ -150,7 +150,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [ ] 🔎 No se puede borrar una categoría con movimientos activos.
 - [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
 - [x] 🔎 `ruff check .` pasa sin errores.
-- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (18 tests).
+- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (35 tests, BD de test aislada; ejecutado dos veces seguidas).
 - [x] 🔎 `frontend/`: `npm run lint`, `npm test` y `npm run build` pasan.
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
@@ -161,7 +161,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Borrado de usuario | ADR-0001: admin-only, desactivación lógica | Coincide: desactivación admin-only |
 | Estado HTTP de login | 401 real | Coincide: 401 real + `TokenResponse` |
 | Algoritmo JWT | `JWT_ALGORITHM` con allowlist | Coincide: HS256/384/512 configurable |
-| Tests | B1 completa pendiente | `backend/tests/` con tests focalizados de B0 |
+| Tests | B1: fixtures de BD aislada y suite base | Coincide: `tests/conftest.py` + suite B1 sobre PostgreSQL de test |
 | Frontend | Scaffold F0 sin features | Coincide: Next.js App Router + TS, sin login/API |
 | IA/Ollama | No integrado | Coincide: sin código |
 
@@ -179,9 +179,9 @@ Registrar como ADR cuando se decidan:
 ## 7. Orden sugerido de trabajo
 
 1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03) — ✅ B0 completado.
-2. **Tests base** (B1: TEST-01/02/03) sobre auth y autorización — siguiente.
+2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado; TEST-03 (ownership cruzado) queda bloqueado por B2/B3.
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones.
-4. **Resúmenes y tests de dinero/ownership** (B4: BE-DOM-10, TEST-04/05).
+4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04).
 5. **Frontend**: F0 ✅; F1 (cliente API + auth) ya puede avanzar contra contratos B0, previa decisión FE-02.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.

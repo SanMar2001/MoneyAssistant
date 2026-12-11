@@ -33,6 +33,20 @@ def test_unsupported_jwt_algorithm_rejected():
         )
 
 
+def test_db_echo_controlled_by_environment(monkeypatch):
+    monkeypatch.setenv("DB_ECHO", "true")
+
+    configured = Settings(
+        database_url="postgresql+asyncpg://user:pass@localhost/db",
+        jwt_secret_key="secret",
+        jwt_algorithm="HS256",
+        jwt_access_token_expire_minutes=30,
+        _env_file=None,
+    )
+
+    assert configured.db_echo is True
+
+
 def test_cors_allows_configured_origin():
     origin = settings.cors_origins[0]
 

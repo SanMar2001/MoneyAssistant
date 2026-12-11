@@ -71,7 +71,7 @@ def test_list_users_requires_authentication():
 
     response = _client().get("/users/")
 
-    assert response.status_code in (401, 403)
+    assert response.status_code == 401
 
 
 def test_list_users_requires_admin():
@@ -98,7 +98,7 @@ def test_delete_user_requires_authentication():
 
     response = _client().delete(f"/users/{uuid4()}")
 
-    assert response.status_code in (401, 403)
+    assert response.status_code == 401
 
 
 def test_delete_user_requires_admin():
@@ -126,6 +126,7 @@ def test_delete_user_deactivates_instead_of_deleting():
         role="user",
         full_name=None,
         active=True,
+        password_hash="hashed-secret-value",
     )
     session = FakeSession(user=existing)
     _override_user(UserRole.ADMIN)

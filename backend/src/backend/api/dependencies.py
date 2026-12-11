@@ -13,16 +13,25 @@ from backend.core.roles import UserRole
 from backend.core.security import decode_access_token
 from backend.models.user import User
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
+
+_BEARER_HEADER = {"WWW-Authenticate": "Bearer"}
 
 
 async def get_current_user(
     credentials: Annotated[
-        HTTPAuthorizationCredentials,
+        HTTPAuthorizationCredentials | None,
         Depends(security),
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers=_BEARER_HEADER,
+        )
+
     token = credentials.credentials
 
     try:
@@ -32,12 +41,14 @@ async def get_current_user(
         raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired",
+            headers=_BEARER_HEADER,
         )
 
     except jwt.InvalidTokenError:
         raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
+            headers=_BEARER_HEADER,
         )
 
     user_id = payload.get("sub")
@@ -46,6 +57,7 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token does not contain a user ID",
+            headers=_BEARER_HEADER,
         )
 
     try:
@@ -54,6 +66,7 @@ async def get_current_user(
         raise HTTPException(  # noqa: B904
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid user ID in token",
+            headers=_BEARER_HEADER,
         )
 
     result = await db.execute(select(User).where(User.id == user_uuid))
@@ -64,12 +77,14 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
+            headers=_BEARER_HEADER,
         )
 
     if not user.active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User is inactive",
+            headers=_BEARER_HEADER,
         )
 
     return user
