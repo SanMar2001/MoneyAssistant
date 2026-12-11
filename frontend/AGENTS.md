@@ -1,20 +1,37 @@
-# Frontend agent instructions (planned workspace)
+# Frontend agent instructions
 
-This directory contains only these instructions; no frontend implementation exists yet. They define constraints for initializing it, not an assertion that a frontend stack already exists.
+This directory is a Next.js App Router + TypeScript app. The stack is recorded in
+[ADR-0003](../docs/decisions/0003-frontend-stack.md). Keep the dependency set
+minimal and do not independently introduce competing package managers, UI
+libraries, or state/data-fetching libraries.
 
-## Before scaffolding
+## Stack
 
-Confirm with the project owner or inspect an accepted decision record for:
-- framework (Next.js has been discussed, not committed);
-- App Router vs Pages Router;
-- TypeScript;
-- package manager and lockfile;
-- styling and component system;
-- client/server data-fetching conventions;
-- authentication and session strategy;
-- testing and linting tools.
+- Next.js (App Router) + React + TypeScript.
+- npm with a committed `package-lock.json` (no pnpm/yarn/bun).
+- Tailwind CSS, default configuration only.
+- ESLint via the Next.js default config.
+- Vitest + React Testing Library + jsdom for unit/component tests.
+- No component library, state library, or E2E framework yet; add one only when a
+  real requirement appears.
+- Data fetching: native `fetch` / Server Components until a need says otherwise.
+- Authentication/token storage is still undecided; see FE-02 and the future F1
+  ADR. Do not add credential handling before that decision.
 
-Do not independently introduce competing package managers or UI libraries.
+## Commands
+
+Run from `frontend/`:
+
+- `npm install` — install dependencies from `package-lock.json`.
+- `npm run dev` — start the dev server at http://localhost:3000.
+- `npm run build` — production build.
+- `npm start` — run the production build.
+- `npm run lint` — ESLint.
+- `npm test` — run Vitest once (non-watch).
+- `npm run test:watch` — Vitest in watch mode.
+
+Run lint, test, and build before finishing. Never claim they passed without
+executing them.
 
 ## Responsibilities
 
@@ -38,4 +55,13 @@ Do not independently introduce competing package managers or UI libraries.
 
 ## Quality
 
-Once the stack is selected, document the actual install/dev/test/lint/build commands here. Add tests for important form validation, rendering states, and user flows. Keep this file updated as the implementation grows.
+Add tests for important form validation, rendering states, and user flows. Keep
+this file updated as the implementation grows.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+<!-- END:nextjs-agent-rules -->
