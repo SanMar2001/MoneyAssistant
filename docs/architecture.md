@@ -120,7 +120,10 @@ Current models:
 - `Category`
 - `Movement`
 
-At present, `Category` is global and `Movement` has a category FK but no user FK. This is a critical unresolved domain boundary, not an intentional multi-tenant design. Decide whether categories are system defaults, user-owned, or both, and make each financial movement's ownership explicit before exposing ledger operations.
+Ownership and category semantics are decided in
+[ADR-0001](decisions/0001-movement-ownership-and-categories.md): movements and
+categories will be user-owned. The ORM schema does not implement this yet; a
+migration is pending. Do not expose ledger operations until it is applied.
 
 ### `schemas/`
 
@@ -161,21 +164,25 @@ Current implementation gaps to address:
 - `DELETE /users/{user_id}` has no authentication or role dependency.
 - `POST /auth/login` returns a `status` JSON field for failure rather than reliably setting the HTTP status.
 - `POST /users/` catches duplicate email but other paths and errors need consistent handling.
-- User deletion/administrative policy should be explicit (admin-only? self-delete? soft delete?).
+- User deletion policy is decided (ADR-0001): admin-only, implemented as deactivation (`active = false`), no hard delete.
 - JWT algorithm setting and hardcoded HS256 should be aligned.
 - Add tests for inactive users, malformed/expired tokens, role denial, and duplicate accounts.
 
 ## 7. Financial domain design guardrails
 
-Before implementing meaningful finance features, settle and document:
+Settled decisions:
 
-- **Ownership:** each movement belongs to one user; all queries/mutations enforce owner scope.
-- **Category semantics:** global seeded categories, per-user categories, or a hybrid.
-- **Money representation:** use Decimal/fixed precision, not binary floating point; define currency per account/ledger and rounding.
-- **Accounts:** decide whether transactions are associated with cash/bank/credit accounts and whether transfers are modeled separately from income/expense.
-- **Dates:** distinguish transaction date from created/recorded timestamp; current `created_at` alone is not sufficient as a financial event date.
-- **Auditability:** decide correction/deletion policy, history, and reconciliation requirements.
-- **Budgets and recurring transactions:** separate future capabilities from the initial transaction CRUD scope.
+- **Ownership & categories:** user-owned movements and categories, enforced per
+  user. See [ADR-0001](decisions/0001-movement-ownership-and-categories.md).
+- **Money, currency, dates, audit:** `NUMERIC(14,2)`, positive amounts with
+  `type`, `currency` defaulting to `COP`, `occurred_at` separate from
+  `created_at`, and soft-delete for movements. See
+  [ADR-0002](decisions/0002-money-dates-and-audit.md).
+
+Still open:
+
+- **Accounts:** cash/bank/credit accounts and transfers vs income/expense.
+- **Budgets and recurring transactions.**
 
 Avoid prematurely adding complex abstractions, but do not let a simplistic schema silently constrain correctness.
 
@@ -227,10 +234,15 @@ Be careful: Pydantic Settings' `env_file=".env"` is relative to the process work
 
 ## 11. Architecture decisions to record (ADRs)
 
-Create short ADRs under `docs/decisions/` when deciding:
+ADRs live under `docs/decisions/`. Recorded:
+
+- [ADR-0001](decisions/0001-movement-ownership-and-categories.md): movement ownership, category semantics, user deletion.
+- [ADR-0002](decisions/0002-money-dates-and-audit.md): money precision/currency, event dates, movement audit/soft-delete.
+
+Still to record when decided:
+
 - Frontend framework/tooling and authentication strategy.
-- User-owned vs global categories and movement ownership.
-- Financial precision/currency/account model.
+- Accounts/transfers and budgets/recurring model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.
 

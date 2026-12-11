@@ -174,7 +174,7 @@ The login handler currently returns an object containing a `status` field instea
 - **Category:** UUID and unique name.
 - **Movement:** UUID, income/expense type, category reference, optional description, amount, timestamp.
 
-Important current limitation: Movement and Category are not associated with a user/owner in the ORM schema. Before multi-user financial functionality is built, define ownership, tenant isolation, and category semantics explicitly. Do not assume the current schema safely supports private per-user ledgers.
+Ownership and category semantics are decided ([ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md)): movements and categories will be user-owned, and money/dates/audit follow [ADR-0002](docs/decisions/0002-money-dates-and-audit.md). The ORM schema does not implement these yet (migration pending). Do not assume the current schema safely supports private per-user ledgers until the migration is applied.
 
 ## Security notes
 
@@ -198,6 +198,7 @@ Important current limitation: Movement and Category are not associated with a us
 ## Documentation
 
 - [Architecture and decisions](docs/architecture.md)
+- [Decision records](docs/decisions/)
 - [Root agent instructions](AGENTS.md)
 - [Backend agent instructions](backend/AGENTS.md)
 - [Frontend agent instructions (planned workspace)](frontend/AGENTS.md)

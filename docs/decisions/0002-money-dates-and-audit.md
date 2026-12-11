@@ -1,0 +1,60 @@
+# ADR-0002: Money representation, event dates, and movement audit
+
+- **Status:** Accepted
+- **Date:** 2026-12-11
+- **Deciders:** Project owner
+
+## Context
+
+`Movement.amount` is currently `float`, there is no explicit event date beyond
+`created_at`, and there is no policy for deletions. Financial correctness and
+auditability require deliberate choices before CRUD/reporting is built.
+
+## Decision
+
+1. **Money representation**
+   - Schema: `movement.amount NUMERIC(14, 2) NOT NULL`.
+   - Store `amount` **positive**; direction is given by `type`
+     (`income`/`expense`). Validate `amount > 0`.
+   - Rounding: quantize to 2 decimals (`ROUND_HALF_UP`) at the service
+     boundary.
+2. **Currency**
+   - Schema: `movement.currency CHAR(3) NOT NULL DEFAULT 'COP'` (ISO 4217).
+   - The application operates in a **single currency (COP)** for now.
+   - The column exists so multi-currency can be introduced later; no FX
+     conversion/cross-currency aggregation is defined yet.
+3. **Event date vs record date**
+   - Add `movement.occurred_at DATE NOT NULL` (financial event date, defaults
+     to the current date).
+   - Keep `created_at TIMESTAMPTZ NOT NULL` as the record-creation timestamp.
+   - Reporting/period filters use `occurred_at`.
+4. **Movement deletion is soft**
+   - Add `movement.deleted_at TIMESTAMPTZ NULL`.
+   - Normal reads exclude `deleted_at IS NOT NULL`; no hard delete is exposed.
+5. **Category deletion**
+   - A category with any (non-deleted) movements cannot be deleted; reject the
+     operation (`FK RESTRICT` on `movement.category_id`).
+
+## Alternatives considered
+
+- `float`/`double precision`: rejected, binary floating point is unsuitable for
+  money.
+- Signed amounts without `type`: rejected, the existing `type` already encodes
+  direction and unsigned amounts are easier to validate.
+- Hard delete of movements: rejected, breaks financial auditability.
+- Date-only vs full timestamp for `occurred_at`: date-only chosen for a daily
+  ledger; can be revisited if intra-day ordering is needed.
+
+## Consequences
+
+- Aggregations must exclude soft-deleted rows and (when multi-currency arrives)
+  group by `currency`.
+- A follow-up migration converts `amount` from `double precision` to
+  `NUMERIC(14, 2)`; because existing rows would need validation, review the
+  conversion manually.
+- Services must set/validate `occurred_at`, `currency`, and `amount`.
+- Indexes to consider: `movement(user_id, occurred_at)`.
+
+## Implementation status
+
+Decision recorded. Schema migration and endpoint changes are pending.
