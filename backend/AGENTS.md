@@ -46,7 +46,8 @@ Keep routers thin. Services should accept explicit dependencies (such as `AsyncS
 - Generate Alembic revisions, then review them manually.
 - Never edit a migration already applied to a shared/local database; add a follow-up revision.
 - Consider PostgreSQL enum lifecycle and downgrade behavior in migrations.
-- Current `Movement.amount` is `float`; do not propagate this pattern. Plan a Decimal/Numeric migration before adding financial calculations or APIs.
+- Current `Movement.amount` is `NUMERIC(14, 2)` / `Decimal` (B3); never
+  reintroduce floats for money.
 
 ## API and error handling
 

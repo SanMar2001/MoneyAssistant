@@ -64,5 +64,14 @@ Category deletion (B2, 2026-12-11): `57a9a9ae0a94` applies `ON DELETE RESTRICT`
 on `movements.category_id`; the category service also pre-checks references and
 maps the failure to HTTP 409. Because the FK is unconditional, **soft-deleted
 movement references also block hard deletion of a category** (the reference is
-kept for audit/history). Movement service validation, movement APIs, and
-soft-delete query filtering remain pending (B3).
+kept for audit/history).
+
+Movement API (B3, 2026-12-11): `services/movement_service.py` and
+`api/movements.py` implement the decision above: `amount` is parsed with
+`Decimal`, quantized `ROUND_HALF_UP` to two decimals, and rejected when the
+rounded value is ≤ 0 or above `999999999999.99`; only `COP` is accepted until
+multi-currency is designed; `occurred_at` defaults to the server's local date
+and must be a valid date; reads and mutations exclude soft-deleted rows; delete
+sets `deleted_at` and never hard-deletes. Responses expose `amount` as an exact
+two-decimal JSON string, never a binary float. No schema change was required for
+B3.

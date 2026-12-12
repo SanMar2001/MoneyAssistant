@@ -4,11 +4,18 @@ from fastapi.responses import JSONResponse
 
 from backend.api.auth import router as auth_router
 from backend.api.categories import router as categories_router
+from backend.api.movements import router as movements_router
 from backend.api.users import router as users_router
 from backend.core.config import settings
 from backend.exceptions.category import (
     CategoryAlreadyExistsError,
     CategoryHasMovementsError,
+)
+from backend.exceptions.movement import (
+    InvalidAmountError,
+    InvalidCategoryError,
+    InvalidCurrencyError,
+    MovementNotFoundError,
 )
 from backend.exceptions.user import EmailAlreadyExistsError
 
@@ -71,9 +78,78 @@ async def category_has_movements_handler(
     )
 
 
+@app.exception_handler(MovementNotFoundError)
+async def movement_not_found_handler(
+    _request: Request,
+    _exc: MovementNotFoundError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={
+            "status": status.HTTP_404_NOT_FOUND,
+            "body": {
+                "message": "Movement not found",
+            },
+        },
+    )
+
+
+@app.exception_handler(InvalidCategoryError)
+async def invalid_movement_category_handler(
+    _request: Request,
+    _exc: InvalidCategoryError,
+) -> JSONResponse:
+    # Identical body for foreign and nonexistent categories (no leak).
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": "Category not found or not owned by user",
+            },
+        },
+    )
+
+
+@app.exception_handler(InvalidAmountError)
+async def invalid_movement_amount_handler(
+    _request: Request,
+    _exc: InvalidAmountError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": (
+                    "Amount must be greater than 0 and at most "
+                    "999999999999.99"
+                ),
+            },
+        },
+    )
+
+
+@app.exception_handler(InvalidCurrencyError)
+async def invalid_movement_currency_handler(
+    _request: Request,
+    _exc: InvalidCurrencyError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": "Only COP is supported",
+            },
+        },
+    )
+
+
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(categories_router)
+app.include_router(movements_router)
 
 
 @app.get("/health")

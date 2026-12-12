@@ -19,8 +19,8 @@ flowchart TD
     Client["HTTP client / API docs"]
     UI["Next.js scaffold<br/>frontend/ (F0, no features)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
-    Auth["Auth, user, category routers"]
-    Services["User & category services"]
+    Auth["Auth, user, category, movement routers"]
+    Services["User, category & movement services"]
     ORM["SQLAlchemy async models"]
     DB[("PostgreSQL")]
     Migrations["Alembic"]
@@ -100,9 +100,11 @@ HTTP boundary:
 - Translate domain/service outcomes into appropriate HTTP status codes.
 - Do not embed multi-step business rules or direct model inference here.
 
-Current routers: `auth.py`, `users.py`, `categories.py`. Category
-create/list/update/delete routes exist and are scoped to the authenticated
-owner; movement routes do not exist yet (planned for B3).
+Current routers: `auth.py`, `users.py`, `categories.py`, `movements.py`.
+Category and movement create/list/update/delete routes (movement delete is
+soft) are scoped to the authenticated owner. Category and movement
+create/update validate request bodies with Pydantic; ownership and money rules
+stay in the services.
 
 ### `api/dependencies.py`
 
@@ -133,11 +135,9 @@ Ownership, category scoping, money representation, event dates, and soft-delete
 are implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
 `57a9a9ae0a94` (see
 [ADR-0001](decisions/0001-movement-ownership-and-categories.md) and
-[ADR-0002](decisions/0002-money-dates-and-audit.md)). Category service-layer
-ownership and the `ON DELETE RESTRICT` FK on `movements.category_id` are
-implemented (B2). Movement service-layer ownership and movement ledger endpoints
-are not implemented yet; do not expose movement operations until those are in
-place.
+[ADR-0002](decisions/0002-money-dates-and-audit.md)). Category and movement
+service-layer ownership, the same-user category invariant, and the
+`ON DELETE RESTRICT` FK on `movements.category_id` are implemented (B2/B3).
 
 ### `schemas/`
 
@@ -150,9 +150,14 @@ listing, deactivation (never hard delete), and credential authentication.
 `category_service.py` handles owner-scoped category create/list/update/delete:
 every query filters by the actor's `user_id` (never a client-supplied one),
 duplicates surface as a domain error mapped to HTTP 409, and deletion is blocked
-when any movement (including soft-deleted) references the category. Keep
-transaction boundaries and domain validation explicit as movement services are
-introduced.
+when any movement (including soft-deleted) references the category.
+`movement_service.py` handles owner-scoped movement create/list/update/soft
+delete: every query filters both `id` and `user_id`; `amount` is normalized with
+`Decimal`/`ROUND_HALF_UP` to `NUMERIC(14,2)` and must be positive and in range;
+`currency` is limited to `COP` for now; `occurred_at` defaults to today;
+create/update reject a category that is foreign or unknown with the same 422;
+reads exclude `deleted_at IS NOT NULL`. Keep transaction boundaries and domain
+validation explicit.
 
 ### `exceptions/`
 
@@ -196,8 +201,15 @@ special and is scoped to its own rows. Missing, foreign, and unknown category ID
 all return 404 so existence is not leaked; duplicate names and categories with
 movements return 409.
 
+Movement routes (`/movements`) require any authenticated user; admin is scoped
+to its own rows. List/create/update/delete filter by both movement `id` and the
+actor's `user_id`; missing, foreign, and soft-deleted movements return the same
+404. A movement whose category is foreign/unknown (on create or category update)
+returns 422 without leaking whether the category exists. Deletion sets
+`deleted_at` and never removes the row.
+
 Remaining gaps:
-- Movement ownership/endpoints (B3); soft-delete filtering and money validation are still pending.
+- Summary/aggregation endpoints (B4).
 - Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
 - Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
 
@@ -215,6 +227,11 @@ Settled decisions:
   deleting a category referenced by any movement (active or soft-deleted) is
   rejected with 409. Soft-deleted movements intentionally still block deletion
   because the reference is part of the audit history.
+- **Movement API rules (B3):** amounts are stored positive with direction in
+  `type`, quantized `ROUND_HALF_UP` to two decimals and bounded by
+  `NUMERIC(14,2)`; only `COP` is accepted because no FX policy exists; the
+  default `occurred_at` is the server's local date; reads exclude soft-deleted
+  rows; every query is scoped to the authenticated owner.
 
 Still open:
 

@@ -56,5 +56,11 @@ Category ownership is implemented end-to-end (B2, 2026-12-11): the service and
 routes in `services/category_service.py` / `api/categories.py` always filter by
 the authenticated principal's `user_id` (never a client-supplied one), expose no
 `user_id`, enforce per-user name uniqueness, and return 404 for foreign/unknown
-categories. Movement ownership, movement endpoints, and the
-movement-category-same-user service invariant remain pending (B3).
+categories.
+
+Movement ownership is implemented end-to-end (B3, 2026-12-11): the service and
+routes in `services/movement_service.py` / `api/movements.py` filter every query
+by both movement `id` and the actor's `user_id`, expose no `user_id`, and return
+the same 404 for foreign, unknown, and soft-deleted movements. Creating or
+updating a movement with a category that is foreign or unknown raises the same
+422, so category existence is not leaked.
