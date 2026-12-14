@@ -4,7 +4,17 @@ from enum import Enum
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import CHAR, Date, DateTime, ForeignKey, Index, Numeric, String, text
+from sqlalchemy import (
+    CHAR,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    text,
+)
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +33,12 @@ class Movement(Base):
     __tablename__ = "movements"
     __table_args__ = (
         Index("ix_movements_user_id_occurred_at", "user_id", "occurred_at"),
+        ForeignKeyConstraint(
+            ["account_id", "user_id"],
+            ["accounts.id", "accounts.user_id"],
+            name="fk_movements_account_owner",
+            ondelete="RESTRICT",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -48,6 +64,8 @@ class Movement(Base):
         ForeignKey("categories.id", ondelete="RESTRICT"),
         nullable=False,
     )
+
+    account_id: Mapped[UUID] = mapped_column(nullable=False, index=True)
 
     category: Mapped["Category"] = relationship(
         back_populates="movements",

@@ -17,6 +17,7 @@ const CATEGORY_ID = "11111111-1111-1111-1111-111111111111";
 const validBody = {
   type: "income",
   category_id: CATEGORY_ID,
+  account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   amount: "12.50",
   occurred_at: "2026-12-14",
   description: "Salary",

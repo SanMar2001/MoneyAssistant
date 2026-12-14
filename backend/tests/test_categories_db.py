@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select, text
 
+from backend.models.account import Account
 from backend.models.movement import Movement, MovementType
 
 
@@ -26,10 +27,14 @@ async def _insert_movement(
     amount,
     deleted_at=None,
 ):
+    account_id = await db_session.scalar(
+        select(Account.id).where(Account.user_id == user_id, Account.is_default.is_(True))
+    )
     db_session.add(
         Movement(
             user_id=user_id,
             category_id=category_id,
+            account_id=account_id,
             type=MovementType(movement_type),
             amount=amount,
             currency="COP",

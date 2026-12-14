@@ -2,6 +2,7 @@ import "server-only";
 
 import type {
   ApiResponse,
+  Account,
   Category,
   LoginResponse,
   Movement,
@@ -108,6 +109,18 @@ export async function getCurrentUser(token: string): Promise<UserProfile> {
 export async function listCategories(token: string): Promise<Category[]> {
   const response = await request<ApiResponse<Category[]>>("/categories/", {
     token,
+  });
+  return response.body;
+}
+
+export async function listAccounts(token: string): Promise<Account[]> {
+  const response = await request<ApiResponse<Account[]>>("/accounts/", { token });
+  return response.body;
+}
+
+export async function createAccount(token: string, name: string): Promise<Account> {
+  const response = await request<ApiResponse<Account>>("/accounts/", {
+    method: "POST", body: { name }, token,
   });
   return response.body;
 }

@@ -5,12 +5,14 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.exceptions.account import AccountNotFoundError
 from backend.exceptions.movement import (
     InvalidAmountError,
     InvalidCategoryError,
     InvalidCurrencyError,
     MovementNotFoundError,
 )
+from backend.models.account import Account
 from backend.models.category import Category
 from backend.models.movement import Movement, MovementType
 from backend.schemas.movement import (
@@ -64,6 +66,16 @@ async def _ensure_owned_category(
         raise InvalidCategoryError
 
 
+async def _ensure_owned_account(
+    db: AsyncSession, user_id: UUID, account_id: UUID
+) -> None:
+    account = await db.scalar(
+        select(Account.id).where(Account.id == account_id, Account.user_id == user_id)
+    )
+    if account is None:
+        raise AccountNotFoundError
+
+
 async def _get_active_movement(
     db: AsyncSession,
     user_id: UUID,
@@ -89,11 +101,13 @@ async def create_movement(
     amount = _normalize_amount(data.amount)
     currency = _validate_currency(data.currency)
     await _ensure_owned_category(db, user_id, data.category_id)
+    await _ensure_owned_account(db, user_id, data.account_id)
 
     movement = Movement(
         user_id=user_id,
         type=data.type,
         category_id=data.category_id,
+        account_id=data.account_id,
         description=data.description,
         amount=amount,
         currency=currency,
@@ -135,6 +149,8 @@ async def update_movement(
     # untouched even in the request's session.
     if "category_id" in changes:
         await _ensure_owned_category(db, user_id, changes["category_id"])
+    if "account_id" in changes:
+        await _ensure_owned_account(db, user_id, changes["account_id"])
     if "amount" in changes:
         changes["amount"] = _normalize_amount(changes["amount"])
     if "currency" in changes:
@@ -189,9 +205,7 @@ async def summarize_movements(
         .where(*conditions)
         .group_by(Movement.type)
     )
-    totals = {
-        movement_type: total for movement_type, total in totals_result
-    }
+    totals = {movement_type: total for movement_type, total in totals_result}
     total_income = _money(totals.get(MovementType.INCOME))
     total_expense = _money(totals.get(MovementType.EXPENSE))
 

@@ -1,6 +1,6 @@
 # Roadmap por milestones
 
-**Última revisión:** 2026-12-11.
+**Última revisión:** 2026-12-14.
 **Relación con otros docs:** este archivo planifica el orden y las metas; [status.md](status.md) registra el estado real de cada ítem (IDs `BE-*`, `FE-*`, `AI-*`, `OPS-*`, `SEC-*`, `TEST-*`). Si cambia el plan, se actualiza aquí; si cambia el estado, se actualiza `status.md`.
 
 ## Prioridades
@@ -31,6 +31,16 @@ Basado en [architecture.md](architecture.md). El backend es la autoridad de auth
 | **B5 · Cuentas y movimientos asociados** | P2 | Registrar si ingresos/gastos ocurrieron en Efectivo o en una cuenta bancaria | ADR-0007 + migración, servicios/rutas y UI según alcance | Cuenta Efectivo owner-scoped provisionada por usuario; cuentas bancarias adicionales; movimientos income/expense asociados a cuenta; categorías expresan motivo del gasto/ingreso; ownership y migración cubiertos por tests. Saldos iniciales y transferencias propias requieren decisión aparte | B3 |
 | **B6 · Presupuestos y recurrentes** | P2 | Control de gasto y automatización | ADR nuevo + servicios/rutas | ADR aceptado; recurrencias sin duplicados (idempotencia); tests | B4 |
 | **B7 · Frontera de IA y tools** | P2 | Asistente sobre servicios validados | AI-01…03 | ADR aceptado; tools tipadas respaldadas por servicios; sin SQL arbitrario; confirmación de mutaciones; fallos del modelo aislados; tests de tools | B3, B4 |
+
+### Plan de ejecución B5
+
+1. **Persistencia y rollout:** agregar `accounts`, `movements.account_id` y FK compuesta `(account_id, user_id)`; crear Efectivo para cada propietario existente; enlazar cada movimiento histórico a su Efectivo sin alterar importes, fechas, categoría ni soft-delete. Probar upgrade desde el head previo, preservación de datos, constraints y downgrade.
+2. **Provisionamiento y API:** crear Efectivo en la misma transacción que cada usuario nuevo (incluido bootstrap de admin); exponer `GET/POST /accounts/` autenticados, owner-scoped y con conflicto de nombre consistente.
+3. **Movimientos:** requerir una cuenta propia al crear; permitir cambiarla al editar; devolver `account_id`; conservar aislamiento de resúmenes y borrado lógico. Probar IDs desconocidos/ajenos, PATCH inválido, serialización y regresión de totales.
+4. **Frontend e integración:** leer/crear cuentas mediante el BFF same-origin; mostrar cuentas y selector en alta/edición de movimiento; validar formularios, errores y expiración de sesión. Probar UI, handlers y flujo con backend real.
+5. **Gate de cierre:** aplicar migración en BD desechable con datos legacy y revisar downgrade; suite backend completa y Ruff; tests, lint y build frontend; prueba E2E con backend real. No calcular balances de cuenta ni introducir saldo inicial/transferencias.
+
+**Estado:** ✅ B5 cerrada el 2026-12-14. La migración/backfill y su protección de downgrade se verificaron en PostgreSQL; backend (101 tests y Ruff) y frontend (106 tests, lint y build) pasan. El usuario confirmó el recorrido integrado en el portal local: cuenta Efectivo, cuenta adicional y asociación/cambio de cuenta en movimientos. La migración se aplicó a la base local de desarrollo.
 
 ## Milestone Frontend (MF)
 

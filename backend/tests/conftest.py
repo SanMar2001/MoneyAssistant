@@ -174,7 +174,9 @@ async def engine(_prepared_test_database: str):
 async def db_session(engine):
     async with engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE movements, categories, users RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE movements, categories, accounts, users RESTART IDENTITY CASCADE"
+            )
         )
 
     session_factory = async_sessionmaker(engine, expire_on_commit=False)

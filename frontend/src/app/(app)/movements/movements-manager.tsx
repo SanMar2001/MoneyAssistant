@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
 import { callApi, type ApiResult } from "@/lib/api/browser";
 import type {
+  Account,
   Category,
   Movement,
   MovementInput,
@@ -33,7 +34,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 type FormErrors = Partial<
-  Record<"type" | "category" | "amount" | "date" | "description", string>
+  Record<"type" | "category" | "account" | "amount" | "date" | "description", string>
 >;
 
 function messageFor(result: Extract<ApiResult, { ok: false }>): string {
@@ -62,6 +63,7 @@ function amountError(value: string): string | null {
 function validateForm(
   type: MovementType,
   categoryId: string,
+  accountId: string,
   amount: string,
   date: string,
   description: string,
@@ -72,6 +74,9 @@ function validateForm(
   }
   if (!categoryId) {
     errors.category = "Choose a category.";
+  }
+  if (!accountId) {
+    errors.account = "Choose an account.";
   }
   const amountMessage = amountError(amount);
   if (amountMessage) {
@@ -88,21 +93,28 @@ function validateForm(
 
 interface MovementsManagerProps {
   categories: Category[];
+  accounts: Account[];
   defaultDate: string;
   movements: Movement[];
 }
 
 export function MovementsManager({
   categories,
+  accounts,
   defaultDate,
   movements,
 }: MovementsManagerProps) {
   const router = useRouter();
   const firstCategoryId = categories[0]?.id ?? "";
+  const firstAccountId = accounts[0]?.id ?? "";
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [type, setType] = useState<MovementType>("income");
   const [categoryId, setCategoryId] = useState(firstCategoryId);
+  const [accountId, setAccountId] = useState(firstAccountId);
+  const [newAccountName, setNewAccountName] = useState("");
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [savingAccount, setSavingAccount] = useState(false);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [description, setDescription] = useState("");
@@ -122,6 +134,9 @@ export function MovementsManager({
   const categoryNames = new Map(
     categories.map((category) => [category.id, category.name]),
   );
+  const accountNames = new Map(
+    accounts.map((account) => [account.id, account.name]),
+  );
 
   function handleExpired(result: ApiResult): boolean {
     if (!result.ok && result.status === 401) {
@@ -135,6 +150,7 @@ export function MovementsManager({
     setEditingId(null);
     setType("income");
     setCategoryId(firstCategoryId);
+    setAccountId(firstAccountId);
     setAmount("");
     setDate(defaultDate);
     setDescription("");
@@ -150,6 +166,8 @@ export function MovementsManager({
         ? movement.category_id
         : firstCategoryId,
     );
+    setAccountId(accounts.some((account) => account.id === movement.account_id)
+      ? movement.account_id : firstAccountId);
     setAmount(movement.amount);
     setDate(movement.occurred_at);
     setDescription(movement.description ?? "");
@@ -165,7 +183,7 @@ export function MovementsManager({
       return;
     }
 
-    const errors = validateForm(type, categoryId, amount, date, description);
+    const errors = validateForm(type, categoryId, accountId, amount, date, description);
     setFieldErrors(errors);
     setFormError(null);
     if (Object.keys(errors).length > 0) {
@@ -175,6 +193,7 @@ export function MovementsManager({
     const input: MovementInput = {
       type,
       category_id: categoryId,
+      account_id: accountId,
       amount: amount.trim(),
       occurred_at: date,
       description: description.trim() || null,
@@ -197,6 +216,28 @@ export function MovementsManager({
       return;
     }
     resetForm();
+    router.refresh();
+  }
+
+  async function handleCreateAccount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newAccountName.trim();
+    if (!name || name.length > 100 || savingAccount) {
+      setAccountError("Use an account name from 1 to 100 characters.");
+      return;
+    }
+    setSavingAccount(true);
+    const result = await callApi("/api/accounts", "POST", { name });
+    setSavingAccount(false);
+    if (handleExpired(result)) return;
+    if (!result.ok) {
+      setAccountError(result.code === "duplicate_account"
+        ? "An account with that name already exists."
+        : "Could not create the account. Try again.");
+      return;
+    }
+    setNewAccountName("");
+    setAccountError(null);
     router.refresh();
   }
 
@@ -273,6 +314,16 @@ export function MovementsManager({
 
   return (
     <div className="flex flex-col gap-8">
+      <section aria-labelledby="accounts-heading" className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold" id="accounts-heading">Accounts</h2>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">Efectivo is your default account. Add bank accounts as needed.</p>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={handleCreateAccount}>
+          <TextField id="new-account-name" label="New account" maxLength={100}
+            onChange={(event) => setNewAccountName(event.target.value)} value={newAccountName} />
+          <Button disabled={savingAccount} type="submit">{savingAccount ? "Saving…" : "Add account"}</Button>
+        </form>
+        {accountError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{accountError}</p> : null}
+      </section>
       <section
         aria-labelledby="movement-form-heading"
         className="flex flex-col gap-3"
@@ -300,6 +351,20 @@ export function MovementsManager({
             >
               <option value="income">Income</option>
               <option value="expense">Expense</option>
+            </SelectField>
+            <SelectField
+              error={fieldErrors.account}
+              id="movement-account"
+              label="Account"
+              name="account_id"
+              onChange={(event) => setAccountId(event.target.value)}
+              value={accountId}
+            >
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}{account.is_default ? " (default)" : ""}
+                </option>
+              ))}
             </SelectField>
             <SelectField
               error={fieldErrors.category}
@@ -455,7 +520,8 @@ export function MovementsManager({
                         {typeLabel} · {categoryName}
                       </p>
                       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {movement.occurred_at}
+                        {accountNames.get(movement.account_id) ?? "Unknown account"}
+                        {` · ${movement.occurred_at}`}
                         {movement.description
                           ? ` · ${movement.description}`
                           : ""}

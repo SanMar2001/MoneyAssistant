@@ -17,9 +17,11 @@ async def _create_movement(
     amount="10.00",
     occurred_at=None,
 ):
+    accounts = (await client.get("/accounts/", headers=headers)).json()["body"]
     payload = {
         "type": movement_type,
         "category_id": str(category_id),
+        "account_id": accounts[0]["id"],
         "amount": amount,
     }
     if occurred_at is not None:
@@ -102,9 +104,7 @@ async def test_summary_excludes_soft_deleted_movements(
     kept = await _create_movement(
         client, headers, category["id"], movement_type="income", amount="50.00"
     )
-    removed = await _create_movement(
-        client, headers, category["id"], amount="15.00"
-    )
+    removed = await _create_movement(client, headers, category["id"], amount="15.00")
 
     delete_response = await client.delete(
         f"/movements/{removed['id']}", headers=headers
@@ -116,9 +116,7 @@ async def test_summary_excludes_soft_deleted_movements(
     assert body["total_income"] == "50.00"
     assert body["total_expense"] == "0.00"
     assert body["balance"] == "50.00"
-    assert [item["category_id"] for item in body["by_category"]] == [
-        category["id"]
-    ]
+    assert [item["category_id"] for item in body["by_category"]] == [category["id"]]
     assert kept["type"] == "income"
 
 
@@ -216,9 +214,7 @@ async def test_summary_is_scoped_to_the_actor(
 
     alice_category = await _create_category(client, alice, "Food")
     bob_category = await _create_category(client, bob, "Food")
-    await _create_movement(
-        client, alice, alice_category["id"], amount="10.00"
-    )
+    await _create_movement(client, alice, alice_category["id"], amount="10.00")
     await _create_movement(client, bob, bob_category["id"], amount="99.00")
 
     alice_body = await _summary(client, alice)

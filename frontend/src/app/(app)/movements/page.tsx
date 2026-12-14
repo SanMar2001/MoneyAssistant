@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 
 import { Page } from "@/components/page";
 import { ErrorState } from "@/components/states";
-import { ApiError, listCategories, listMovements } from "@/lib/api/client";
-import type { Category, Movement } from "@/lib/api/types";
+import { ApiError, listAccounts, listCategories, listMovements } from "@/lib/api/client";
+import type { Account, Category, Movement } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
 
 import { MovementsManager } from "./movements-manager";
@@ -30,10 +30,12 @@ export default async function MovementsPage() {
 
   let movements: Movement[];
   let categories: Category[];
+  let accounts: Account[];
   try {
-    [movements, categories] = await Promise.all([
+    [movements, categories, accounts] = await Promise.all([
       listMovements(token),
       listCategories(token),
+      listAccounts(token),
     ]);
   } catch (error) {
     if (error instanceof ApiError) {
@@ -69,6 +71,7 @@ export default async function MovementsPage() {
     >
       <MovementsManager
         categories={categories}
+      accounts={accounts}
         defaultDate={localDateString()}
         movements={movements}
       />

@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF), F2 (shell + sistema de diseño), F3 (categorías UI), F4 (movimientos UI) y F5 (dashboard mensual) implementadas. Backend: 95 tests verdes. Frontend F0–F4: lint/test/build en verde (102 tests); F3 y F4 verificadas E2E contra backend real el 2026-12-14. F5 lint/build pasan y la validación E2E visual fue confirmada por el usuario el 2026-12-14; tests automatizados de F5 no se ejecutaron. ADR-0007 define el modelo conceptual de cuentas y B5 queda pendiente de implementación; B6/B7 siguen pendientes de ADR.
+**Última revisión:** 2026-12-14. B0–B5 y F0–F5 están implementadas. B5 quedó cerrada tras pasar la suite PostgreSQL/migración y la validación integrada en el portal local confirmada por el usuario. Backend: 101 tests y Ruff pasan. Frontend: 106 tests, lint y build pasan. La migración B5 está aplicada en la base local de desarrollo. B6/B7 siguen pendientes de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -41,6 +41,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | BE-MIG-02 | ✅ | Migración categories + movements | `alembic/versions/072ae66ec1ce_*` |
 | BE-MIG-03 | ✅ | Migración ownership + money/dates/audit | `alembic/versions/798da5c8dae3_*` |
 | BE-MIG-04 | ✅ | Migración FK `movements.category_id` con `ON DELETE RESTRICT` | `alembic/versions/57a9a9ae0a94_*` |
+| BE-ACC-01 | ✅ | B5 cerrada: cuentas owner-scoped, backfill de Efectivo, asociación compuesta con movimientos, endpoints list/create, selector/alta en UI; suites automatizadas y recorrido integrado confirmados | `models/account.py`, `a12f54bc8901_*`, `api/accounts.py`, `services/account_service.py`, frontend `/movements` |
 | BE-DOC-01 | ✅ | ADR-0001 y ADR-0002 aceptados | `docs/decisions/` |
 
 ### Infraestructura / documentación
@@ -129,13 +130,13 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | FE-03 | ✅ | Cliente API tipado, manejo de 401/403 y estados de carga/error/vacío. Implementado en F1: cliente server-only, `POST`/`DELETE /api/session`, `/login`, ruta privada `/`, `proxy.ts` y error 403 explícito. |
 | FE-04 | ✅ | Shell y sistema de diseño (F2, ADR-0005): layout `(app)` con navegación y logout, primitivas `Page`/`Button`/`TextField`, estados `Loading`/`Empty`/`Error`, `loading.tsx` de ruta, foco visible y responsive base. `/login` queda fuera del shell. |
 | FE-05 | ✅ | Categorías (F3): `/categories` con listar/crear/renombrar/borrar contra el contrato real, validación local 1–100, confirmación de borrado, `router.refresh()` tras mutar y errores del backend diferenciados (409 duplicado vs 409 en uso, 401, 403, 404, 422, timeout/red). Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
-| FE-06 | ✅ | Movimientos (F4): `/movements` con alta/edición/borrado lógico contra el contrato real, monto como string decimal exacto (máximo 2 decimales, sin `parseFloat`), fecha `YYYY-MM-DD`, descripción ≤255 y selección de categoría; confirmación de borrado; `router.refresh()` tras mutar y errores 401/403/404/422/timeout/red. Filtros de fecha inclusivos, categoría y tipo aplicados en el cliente porque `GET /movements/` no acepta filtros ni paginación; se distingue "sin movimientos" de "sin resultados". Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
+| FE-06 | ✅ | Movimientos (F4/B5): `/movements` con alta/edición/borrado lógico y asociación owner-scoped de cuenta; sección para listar/crear cuentas, selector de cuenta en alta/edición y cuenta visible en cada movimiento. Mantiene monto decimal string exacto, fechas, categorías, filtros, confirmación de borrado y errores diferenciados. Tests RTL/Route Handlers pasan y el usuario confirmó en portal local crear y cambiar la cuenta asociada el 2026-12-14. |
 
 ### 3.5 Cuentas (decisión aceptada; implementación pendiente)
 
 | ID | Estado | Tarea |
 |---|---|---|
-| BE-ACC-01 | ⛔ | Implementar cuentas owner-scoped: cuenta Efectivo inicial por usuario y cuentas bancarias adicionales; asociar movimientos income/expense a la cuenta donde ocurrió. ADR-0007. Saldo inicial y cálculo de saldo requieren decisión posterior. |
+| BE-ACC-01 | ✅ | B5 cerrada: Efectivo para usuarios nuevos/existentes, cuentas adicionales, endpoints owner-scoped y movimiento asociado. Migración/backfill, ownership, suite backend y recorrido del portal confirmados. Sin saldos iniciales, balances por cuenta ni transferencias propias. |
 
 ### 3.6 IA
 
@@ -216,7 +217,7 @@ Registrar como ADR cuando se decidan:
 
 - [x] Framework/tooling de frontend (ADR-0003), estrategia de auth en navegador (ADR-0004, FE-02) y sistema de diseño base (ADR-0005, FE-04).
 - [x] Alcance del dashboard y navegación mensual (ADR-0006); F5 implementada y validada visualmente.
-- [x] Cuentas básicas y clasificación de movimientos (ADR-0007); implementación B5 pendiente. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias siguen sin definir.
+- [x] Cuentas básicas y clasificación de movimientos (ADR-0007); B5 cerrada. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias siguen sin definir.
 - [ ] Presupuestos y transacciones recurrentes.
 - [x] Moneda única COP según ADR-0002; multimoneda y reglas de conversión quedan aplazadas.
 - [ ] Ubicación de la orquestación IA, runtime y política de confirmación.

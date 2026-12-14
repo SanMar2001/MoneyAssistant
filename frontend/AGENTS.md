@@ -54,10 +54,10 @@ executing them.
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
 - Current layout: `src/lib/api/client.ts` (typed backend calls, including
-  categories and movements), `src/lib/api/browser.ts` (same-origin `fetch`
+  accounts, categories and movements), `src/lib/api/browser.ts` (same-origin `fetch`
   helper for Client Components), `src/lib/auth/` (session cookie + `Origin`
   check), `src/app/api/session/` (login/logout Route Handlers),
-  `src/app/api/categories/` and `src/app/api/movements/` (same-origin
+  `src/app/api/accounts/`, `src/app/api/categories/` and `src/app/api/movements/` (same-origin
   mutations), `src/app/(app)/` (private route group: shell layout, monthly
   summary dashboard at `/`, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
   (form, outside the shell), `src/components/` (design-system primitives) and
@@ -76,8 +76,8 @@ executing them.
   modal), `role="alert"` errors, and `router.refresh()` after a successful
   mutation. The server remains authoritative for validation, ownership and
   the 409 duplicate/in-use distinction.
-- `/movements` (F4) uses one form that alternates create/edit, native labelled
-  selects for type/category, exact decimal strings for money (digits and at
+- `/movements` (F4/B5) uses one form that alternates create/edit, native labelled
+  selects for type/category/account, exact decimal strings for money (digits and at
   most two decimals; never `parseFloat`, never silent rounding), dates as
   `YYYY-MM-DD` without timezone conversion, and an inline two-step delete
   confirmation. `GET /movements/` has no filters or pagination, so date,

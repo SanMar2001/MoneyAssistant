@@ -40,8 +40,9 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
-and owner-scoped summaries (B4) are in place. The account model is documented
-in ADR-0007 but is not implemented yet. Budgets, recurring movements, and AI
+and owner-scoped summaries (B4) are in place. B5 account support is implemented
+and verified with the PostgreSQL suite and local portal flow (ADR-0007).
+Budgets, recurring movements, and AI
 tooling are also pending, so do not treat the current API as production-ready
 or expose it to an untrusted network.
 

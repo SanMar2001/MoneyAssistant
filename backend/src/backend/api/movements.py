@@ -102,9 +102,7 @@ async def delete_movement_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    await movement_service.delete_movement(
-        db, current_user.id, movement_id
-    )
+    await movement_service.delete_movement(db, current_user.id, movement_id)
 
     return {
         "status": status.HTTP_200_OK,

@@ -18,6 +18,12 @@ async def _create_category(client, headers, name):
     return response.json()["body"]
 
 
+async def _default_account_id(client, headers):
+    response = await client.get("/accounts/", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()["body"][0]["id"]
+
+
 async def _create_movement(
     client,
     headers,
@@ -27,9 +33,11 @@ async def _create_movement(
     amount="10.00",
     **overrides,
 ):
+    accounts = (await client.get("/accounts/", headers=headers)).json()["body"]
     payload = {
         "type": movement_type,
         "category_id": str(category_id),
+        "account_id": accounts[0]["id"],
         "amount": amount,
         **overrides,
     }
@@ -76,9 +84,7 @@ async def test_create_income_and_expense_are_scoped_to_the_actor(
         income["id"],
         expense["id"],
     }
-    assert [item["id"] for item in bob_list.json()["body"]] == [
-        bob_movement["id"]
-    ]
+    assert [item["id"] for item in bob_list.json()["body"]] == [bob_movement["id"]]
     assert income["type"] == "income"
     assert expense["type"] == "expense"
     assert "user_id" not in alice_list.text
@@ -95,18 +101,12 @@ async def test_admin_is_scoped_to_own_movements(
 
     admin_category = await _create_category(client, admin, "Admin")
     user_category = await _create_category(client, user_headers, "User")
-    admin_movement = await _create_movement(
-        client, admin, admin_category["id"]
-    )
-    user_movement = await _create_movement(
-        client, user_headers, user_category["id"]
-    )
+    admin_movement = await _create_movement(client, admin, admin_category["id"])
+    user_movement = await _create_movement(client, user_headers, user_category["id"])
 
     admin_list = await client.get("/movements/", headers=admin)
 
-    assert [item["id"] for item in admin_list.json()["body"]] == [
-        admin_movement["id"]
-    ]
+    assert [item["id"] for item in admin_list.json()["body"]] == [admin_movement["id"]]
 
     hijack = await client.patch(
         f"/movements/{user_movement['id']}",
@@ -153,9 +153,7 @@ async def test_foreign_movement_returns_404_identical_to_unknown(
     bob = await auth_headers("bob@example.com")
 
     alice_category = await _create_category(client, alice, "Food")
-    movement = await _create_movement(
-        client, alice, alice_category["id"]
-    )
+    movement = await _create_movement(client, alice, alice_category["id"])
 
     foreign_update = await client.patch(
         f"/movements/{movement['id']}",
@@ -167,12 +165,8 @@ async def test_foreign_movement_returns_404_identical_to_unknown(
         json={"amount": "1.00"},
         headers=bob,
     )
-    foreign_delete = await client.delete(
-        f"/movements/{movement['id']}", headers=bob
-    )
-    unknown_delete = await client.delete(
-        f"/movements/{uuid4()}", headers=bob
-    )
+    foreign_delete = await client.delete(f"/movements/{movement['id']}", headers=bob)
+    unknown_delete = await client.delete(f"/movements/{uuid4()}", headers=bob)
 
     assert foreign_update.status_code == 404
     assert unknown_update.status_code == 404
@@ -182,9 +176,7 @@ async def test_foreign_movement_returns_404_identical_to_unknown(
     assert foreign_delete.json() == unknown_delete.json()
 
     still_there = await db_session.scalar(
-        select(func.count(Movement.id)).where(
-            Movement.user_id == alice_user.id
-        )
+        select(func.count(Movement.id)).where(Movement.user_id == alice_user.id)
     )
     assert still_there == 1
 
@@ -242,12 +234,14 @@ async def test_non_positive_or_out_of_bounds_amount_returns_422(
     await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
+    account_id = await _default_account_id(client, alice)
 
     response = await client.post(
         "/movements/",
         json={
             "type": "expense",
             "category_id": category["id"],
+            "account_id": account_id,
             "amount": raw,
         },
         headers=alice,
@@ -264,12 +258,14 @@ async def test_non_finite_amount_is_rejected(
     await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
+    account_id = await _default_account_id(client, alice)
 
     response = await client.post(
         "/movements/",
         json={
             "type": "expense",
             "category_id": category["id"],
+            "account_id": account_id,
             "amount": raw,
         },
         headers=alice,
@@ -299,6 +295,7 @@ async def test_currency_defaults_to_cop_and_rejects_others(
     await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
+    account_id = await _default_account_id(client, alice)
 
     defaulted = await _create_movement(client, alice, category["id"])
 
@@ -310,6 +307,7 @@ async def test_currency_defaults_to_cop_and_rejects_others(
             json={
                 "type": "expense",
                 "category_id": category["id"],
+                "account_id": account_id,
                 "amount": "1.00",
                 "currency": currency,
             },
@@ -343,9 +341,7 @@ async def test_occurred_at_defaults_to_today_and_persists_explicit_date(
     assert explicit_body["occurred_at"] == "2026-01-15"
 
     stored = await db_session.scalar(
-        select(Movement.occurred_at).where(
-            Movement.id == UUID(explicit_body["id"])
-        )
+        select(Movement.occurred_at).where(Movement.id == UUID(explicit_body["id"]))
     )
     assert stored == date(2026, 1, 15)
 
@@ -398,12 +394,14 @@ async def test_category_must_belong_to_the_same_user(
 
     alice_category = await _create_category(client, alice, "Food")
     bob_category = await _create_category(client, bob, "Food")
+    account_id = await _default_account_id(client, alice)
 
     foreign = await client.post(
         "/movements/",
         json={
             "type": "expense",
             "category_id": bob_category["id"],
+            "account_id": account_id,
             "amount": "1.00",
         },
         headers=alice,
@@ -413,6 +411,7 @@ async def test_category_must_belong_to_the_same_user(
         json={
             "type": "expense",
             "category_id": str(uuid4()),
+            "account_id": account_id,
             "amount": "1.00",
         },
         headers=alice,
@@ -422,9 +421,7 @@ async def test_category_must_belong_to_the_same_user(
     assert unknown.status_code == 422
     assert foreign.json() == unknown.json()
 
-    movement = await _create_movement(
-        client, alice, alice_category["id"]
-    )
+    movement = await _create_movement(client, alice, alice_category["id"])
     update_foreign = await client.patch(
         f"/movements/{movement['id']}",
         json={"category_id": bob_category["id"]},
@@ -448,13 +445,9 @@ async def test_soft_delete_hides_the_movement_and_keeps_the_row(
     user = await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
-    movement = await _create_movement(
-        client, alice, category["id"]
-    )
+    movement = await _create_movement(client, alice, category["id"])
 
-    response = await client.delete(
-        f"/movements/{movement['id']}", headers=alice
-    )
+    response = await client.delete(f"/movements/{movement['id']}", headers=alice)
 
     assert response.status_code == 200
     assert response.json()["body"] == {"message": "Movement deleted"}
@@ -469,9 +462,7 @@ async def test_soft_delete_hides_the_movement_and_keeps_the_row(
     listed = await client.get("/movements/", headers=alice)
     assert listed.json()["body"] == []
 
-    second_delete = await client.delete(
-        f"/movements/{movement['id']}", headers=alice
-    )
+    second_delete = await client.delete(f"/movements/{movement['id']}", headers=alice)
     update = await client.patch(
         f"/movements/{movement['id']}",
         json={"amount": "2.00"},
@@ -544,9 +535,7 @@ async def test_failed_update_leaves_the_row_unchanged(
     await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
-    movement = await _create_movement(
-        client, alice, category["id"], amount="10.00"
-    )
+    movement = await _create_movement(client, alice, category["id"], amount="10.00")
 
     response = await client.patch(
         f"/movements/{movement['id']}",
@@ -569,9 +558,7 @@ async def test_update_cannot_change_server_managed_fields(
     bob_user = await create_user_fixture(email="bob@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
-    movement = await _create_movement(
-        client, alice, category["id"]
-    )
+    movement = await _create_movement(client, alice, category["id"])
 
     forged_id = str(uuid4())
     response = await client.patch(
@@ -608,9 +595,7 @@ async def test_update_rejects_explicit_null_for_required_fields(
     await create_user_fixture(email="alice@example.com")
     alice = await auth_headers("alice@example.com")
     category = await _create_category(client, alice, "Food")
-    movement = await _create_movement(
-        client, alice, category["id"]
-    )
+    movement = await _create_movement(client, alice, category["id"])
 
     for field in ("type", "category_id", "amount", "currency", "occurred_at"):
         response = await client.patch(
@@ -631,9 +616,7 @@ async def test_description_is_trimmed_bounded_and_clearable(
     trimmed = await _create_movement(
         client, alice, category["id"], description="  Coffee  "
     )
-    blank = await _create_movement(
-        client, alice, category["id"], description="   "
-    )
+    blank = await _create_movement(client, alice, category["id"], description="   ")
     too_long = await client.post(
         "/movements/",
         json={
@@ -679,9 +662,7 @@ async def test_invalid_type_and_malformed_uuid_are_422(
         json={"amount": "1.00"},
         headers=alice,
     )
-    malformed_delete = await client.delete(
-        "/movements/not-a-uuid", headers=alice
-    )
+    malformed_delete = await client.delete("/movements/not-a-uuid", headers=alice)
 
     assert invalid_type.status_code == 422
     assert malformed_patch.status_code == 422
@@ -698,9 +679,7 @@ async def test_update_to_foreign_or_unknown_category_returns_422(
 
     alice_category = await _create_category(client, alice, "Food")
     bob_category = await _create_category(client, bob, "Food")
-    movement = await _create_movement(
-        client, alice, alice_category["id"]
-    )
+    movement = await _create_movement(client, alice, alice_category["id"])
 
     foreign = await client.patch(
         f"/movements/{movement['id']}",

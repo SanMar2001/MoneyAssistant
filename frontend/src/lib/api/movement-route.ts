@@ -16,13 +16,16 @@ export function parseMovementInput(value: unknown): MovementInput | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const { type, category_id, amount, occurred_at, description } =
+  const { type, category_id, account_id, amount, occurred_at, description } =
     value as Record<string, unknown>;
 
   if (type !== "income" && type !== "expense") {
     return null;
   }
   if (typeof category_id !== "string" || !UUID.test(category_id)) {
+    return null;
+  }
+  if (typeof account_id !== "string" || !UUID.test(account_id)) {
     return null;
   }
   if (typeof amount !== "string") {
@@ -51,6 +54,7 @@ export function parseMovementInput(value: unknown): MovementInput | null {
   return {
     type,
     category_id,
+    account_id,
     amount: trimmedAmount,
     occurred_at,
     description: normalizedDescription,

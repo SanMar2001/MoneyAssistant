@@ -24,6 +24,7 @@ const CATEGORY_ID = "22222222-2222-2222-2222-222222222222";
 const validBody = {
   type: "expense",
   category_id: CATEGORY_ID,
+  account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   amount: "9.99",
   occurred_at: "2026-12-14",
   description: null,

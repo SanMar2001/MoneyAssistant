@@ -2,11 +2,13 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.api.accounts import router as accounts_router
 from backend.api.auth import router as auth_router
 from backend.api.categories import router as categories_router
 from backend.api.movements import router as movements_router
 from backend.api.users import router as users_router
 from backend.core.config import settings
+from backend.exceptions.account import AccountAlreadyExistsError, AccountNotFoundError
 from backend.exceptions.category import (
     CategoryAlreadyExistsError,
     CategoryHasMovementsError,
@@ -28,6 +30,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(AccountAlreadyExistsError)
+async def account_already_exists_handler(
+    _request: Request, _exc: AccountAlreadyExistsError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": status.HTTP_409_CONFLICT,
+            "body": {"message": "Account name already exists"},
+        },
+    )
+
+
+@app.exception_handler(AccountNotFoundError)
+async def account_not_found_handler(
+    _request: Request, _exc: AccountNotFoundError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {"message": "Account not found or not owned by user"},
+        },
+    )
 
 
 @app.exception_handler(EmailAlreadyExistsError)
@@ -122,8 +150,7 @@ async def invalid_movement_amount_handler(
             "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
             "body": {
                 "message": (
-                    "Amount must be greater than 0 and at most "
-                    "999999999999.99"
+                    "Amount must be greater than 0 and at most 999999999999.99"
                 ),
             },
         },
@@ -147,6 +174,7 @@ async def invalid_movement_currency_handler(
 
 
 app.include_router(users_router)
+app.include_router(accounts_router)
 app.include_router(auth_router)
 app.include_router(categories_router)
 app.include_router(movements_router)

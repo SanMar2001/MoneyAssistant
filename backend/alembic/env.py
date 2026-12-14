@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from backend.core.config import settings
 from backend.models import Base
+from backend.models.account import Account  # noqa: F401
 from backend.models.category import Category  # noqa: F401
 from backend.models.movement import Movement  # noqa: F401
 from backend.models.user import User  # noqa: F401

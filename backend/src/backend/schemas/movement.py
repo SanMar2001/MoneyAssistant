@@ -24,7 +24,7 @@ MoneyStr = Annotated[
 
 # PATCH fields that must not be null when present (null is not an edit).
 _NON_NULLABLE_UPDATE_FIELDS = frozenset(
-    {"type", "category_id", "amount", "currency", "occurred_at"}
+    {"type", "category_id", "account_id", "amount", "currency", "occurred_at"}
 )
 
 
@@ -44,6 +44,7 @@ def _normalize_description(value: str | None) -> str | None:
 class MovementCreate(BaseModel):
     type: MovementType
     category_id: UUID
+    account_id: UUID
     amount: Decimal
     currency: str = "COP"
     occurred_at: date = Field(default_factory=date.today)
@@ -58,6 +59,7 @@ class MovementCreate(BaseModel):
 class MovementUpdate(BaseModel):
     type: MovementType | None = None
     category_id: UUID | None = None
+    account_id: UUID | None = None
     amount: Decimal | None = None
     currency: str | None = None
     occurred_at: date | None = None
@@ -81,6 +83,7 @@ class MovementResponse(BaseModel):
     id: UUID
     type: MovementType
     category_id: UUID
+    account_id: UUID
     description: str | None
     amount: Decimal
     currency: str

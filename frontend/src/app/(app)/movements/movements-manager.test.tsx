@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Category, Movement } from "@/lib/api/types";
+import type { Account, Category, Movement } from "@/lib/api/types";
 
 import { MovementsManager } from "./movements-manager";
 
@@ -16,11 +16,13 @@ vi.mock("next/navigation", () => ({
 
 const food: Category = { id: "cat-food", name: "Food" };
 const salary: Category = { id: "cat-salary", name: "Salary" };
+const cash: Account = { id: "cash-account", name: "Efectivo", is_default: true };
 
 const expense: Movement = {
   id: "mov-1",
   type: "expense",
   category_id: food.id,
+  account_id: cash.id,
   description: "Lunch",
   amount: "12.50",
   currency: "COP",
@@ -32,6 +34,7 @@ const income: Movement = {
   id: "mov-2",
   type: "income",
   category_id: salary.id,
+  account_id: cash.id,
   description: null,
   amount: "1000.00",
   currency: "COP",
@@ -50,6 +53,7 @@ function renderManager({
 } = {}) {
   render(
     <MovementsManager
+      accounts={[cash]}
       categories={categories}
       defaultDate={DEFAULT_DATE}
       movements={movements}
@@ -181,12 +185,32 @@ describe("MovementsManager", () => {
     expect(body).toEqual({
       type: "income",
       category_id: food.id,
+      account_id: cash.id,
       amount: "12.50",
       occurred_at: DEFAULT_DATE,
       description: "Lunch",
     });
     expect(typeof body.amount).toBe("string");
     expect(screen.getByLabelText("Amount")).toHaveValue("");
+  });
+
+  it("creates an additional account through the same-origin route", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ account: { id: "bank-1", name: "Bank", is_default: false } }, { status: 201 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderManager({ movements: [] });
+    fireEvent.change(screen.getByLabelText("New account"), {
+      target: { value: "  Bank  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
+
+    await waitFor(() => expect(navigation.refresh).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith("/api/accounts", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ name: "Bank" }),
+    }));
   });
 
   it("edits a movement, focusing the first field", async () => {

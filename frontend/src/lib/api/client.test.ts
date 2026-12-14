@@ -123,6 +123,7 @@ describe("API client", () => {
       id: "m1",
       type: "income",
       category_id: "11111111-1111-1111-1111-111111111111",
+      account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       description: null,
       amount: "12.50",
       currency: "COP",
@@ -137,6 +138,7 @@ describe("API client", () => {
     const input = {
       type: "income" as const,
       category_id: "11111111-1111-1111-1111-111111111111",
+      account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       amount: "12.50",
       occurred_at: "2026-12-14",
       description: null,

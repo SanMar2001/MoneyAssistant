@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.roles import UserRole
 from backend.core.security import hash_password, verify_password
 from backend.exceptions.user import EmailAlreadyExistsError
+from backend.models.account import Account
 from backend.models.user import User
 from backend.schemas.user import UserCreate
 
@@ -31,6 +32,8 @@ async def create_user(
     )
 
     db.add(user)
+    await db.flush()
+    db.add(Account(user_id=user.id, name="Efectivo", is_default=True))
     await db.commit()
     await db.refresh(user)
 

@@ -238,9 +238,9 @@ Settled decisions:
   default `occurred_at` is the server's local date; reads exclude soft-deleted
   rows; every query is scoped to the authenticated owner.
 
-Accepted but not implemented:
+Accepted and implemented:
 
-- **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included. Account balances/opening balances remain undecided.
+- **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. B5 implements owner-scoped accounts, provisions Efectivo for new/existing users, backfills legacy movements, and provides account-linked movement CRUD/UI. PostgreSQL migration/API suites pass and the user confirmed the portal flow on 2026-12-14. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included. Account balances/opening balances remain undecided.
 - **Monthly dashboard:** [ADR-0006](decisions/0006-dashboard-monthly-summary.md) defines the F5 scope and month navigation over backend summaries.
 
 Still open:
@@ -378,6 +378,19 @@ F4 adds movements (2026-12-14):
   handling shared by the categories and movements Client Components.
 - `AppNav` also lists `/movements` with `aria-current="page"`.
 
+B5 adds accounts (2026-12-14):
+
+- `/movements` loads the owner's accounts alongside movements/categories and
+  shows an Accounts section with the default Efectivo account and a form to
+  add named accounts through the same-origin `/api/accounts` handler.
+- Movement create/update requires an `account_id`; the form lets the user
+  choose the account, and each listed movement displays its account name.
+- Account ownership is enforced in the service and by the composite database
+  foreign key `(account_id, user_id)`. Backend tests cover cross-owner API and
+  direct database rejection. Browser portal flow was confirmed by the user.
+- No account deletion, starting balance, account balance calculation, or
+  own-account transfer model is included.
+
 F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-monthly-summary.md):
 
 - `/` selects the current month by default and accepts `?month=YYYY-MM` for
@@ -389,7 +402,7 @@ F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-mont
   category totals. Money stays in decimal strings and is formatted without a
   float conversion. Empty and API error states remain explicit.
 
-Later phases:
+Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
@@ -423,7 +436,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md): frontend auth via BFF, `httpOnly` session cookie, origin-checked mutations, stateless logout (FE-02).
 - [ADR-0005](decisions/0005-frontend-ui-primitives.md): local UI primitives on Tailwind defaults, app shell and reusable states (FE-04).
 - [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
-- [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5; implementation pending).
+- [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 
 Still to record when decided:
 

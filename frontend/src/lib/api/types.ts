@@ -19,12 +19,19 @@ export interface Category {
   name: string;
 }
 
+export interface Account {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
 export type MovementType = "income" | "expense";
 
 export interface Movement {
   id: string;
   type: MovementType;
   category_id: string;
+  account_id: string;
   description: string | null;
   amount: string;
   currency: string;
@@ -36,6 +43,7 @@ export interface Movement {
 export interface MovementInput {
   type: MovementType;
   category_id: string;
+  account_id: string;
   amount: string;
   occurred_at: string;
   description: string | null;
