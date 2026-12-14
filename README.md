@@ -218,8 +218,9 @@ loads the owner's categories server-side and mutates them through
 `Origin`/cookie/Bearer rules. Amounts stay exact decimal strings (at most two
 decimals in the UI) and are never parsed as floats; date/category/type filters
 run in the client because the backend list route has no filters or pagination.
-Frontend lint/test/build was last verified green with 102 tests; a full movement
-E2E run against the real backend is still pending.
+Frontend lint/test/build was last verified green with 102 tests, and the
+movements UI was verified end-to-end against a local backend in Chrome headless
+on 2026-12-14.
 
 ## Current API surface
 
