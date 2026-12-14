@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-11. B0 (backend), B1 (base de pruebas) y F0 (frontend) commiteadas; B2 (categorías) commiteada; B3 (movimientos) implementada y validada localmente, pendiente de commit.
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos) y F0 (frontend) commiteadas. `main` local está 7 commits por delante de `origin/main` (sin push). Siguiente fase: B4 (resúmenes).
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
