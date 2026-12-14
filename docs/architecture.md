@@ -238,9 +238,13 @@ Settled decisions:
   default `occurred_at` is the server's local date; reads exclude soft-deleted
   rows; every query is scoped to the authenticated owner.
 
+Accepted but not implemented:
+
+- **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included. Account balances/opening balances remain undecided.
+- **Monthly dashboard:** [ADR-0006](decisions/0006-dashboard-monthly-summary.md) defines the F5 scope and month navigation over backend summaries.
+
 Still open:
 
-- **Accounts:** cash/bank/credit accounts and transfers vs income/expense.
 - **Budgets and recurring transactions.**
 
 Avoid prematurely adding complex abstractions, but do not let a simplistic schema silently constrain correctness.
@@ -295,8 +299,8 @@ and is implemented in F1:
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
   and returns `{ok:true}` only; `DELETE /api/session` validates `Origin` and
   clears the cookie.
-- `/` is the private route: it reads the cookie server-side, calls `/users/me`
-  and shows the profile. A backend 401 redirects through
+- `/` is the private dashboard route: it reads the cookie server-side and
+  loads owner-scoped monthly summaries. A backend 401 redirects through
   `GET /api/session/expired` (allowed to clear the cookie) back to `/login`;
   a 403 renders an explicit authorization error. `/login` hosts the accessible
   login form.
@@ -374,8 +378,19 @@ F4 adds movements (2026-12-14):
   handling shared by the categories and movements Client Components.
 - `AppNav` also lists `/movements` with `aria-current="page"`.
 
+F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-monthly-summary.md):
+
+- `/` selects the current month by default and accepts `?month=YYYY-MM` for
+  month navigation.
+- The server component requests summaries for the selected month and previous
+  month from `GET /movements/summary`; the endpoint remains the source of all
+  totals, with owner scope enforced by the backend.
+- The page shows income, expenses, net balance, previous-month metrics, and
+  category totals. Money stays in decimal strings and is formatted without a
+  float conversion. Empty and API error states remain explicit.
+
 Later phases:
-- Dashboard and summaries (F5) on top of the backend `/movements/summary`.
+- Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
@@ -407,10 +422,12 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0003](decisions/0003-frontend-stack.md): frontend stack (Next.js App Router + TypeScript) and minimal tooling.
 - [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md): frontend auth via BFF, `httpOnly` session cookie, origin-checked mutations, stateless logout (FE-02).
 - [ADR-0005](decisions/0005-frontend-ui-primitives.md): local UI primitives on Tailwind defaults, app shell and reusable states (FE-04).
+- [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
+- [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5; implementation pending).
 
 Still to record when decided:
 
-- Accounts/transfers and budgets/recurring model.
+- Budgets and recurring transaction model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.
 

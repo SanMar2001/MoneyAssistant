@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF), F2 (shell + sistema de diseño), F3 (categorías UI) y F4 (movimientos UI) implementadas y commiteadas; suite backend en verde (95 tests) y frontend lint/test/build en verde (102 tests). F3 y F4 están verificadas E2E contra el backend real el 2026-12-14. B5/B6/B7 siguen pendientes de ADR.
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF), F2 (shell + sistema de diseño), F3 (categorías UI), F4 (movimientos UI) y F5 (dashboard mensual) implementadas. Backend: 95 tests verdes. Frontend F0–F4: lint/test/build en verde (102 tests); F3 y F4 verificadas E2E contra backend real el 2026-12-14. F5 lint/build pasan y la validación E2E visual fue confirmada por el usuario el 2026-12-14; tests automatizados de F5 no se ejecutaron. ADR-0007 define el modelo conceptual de cuentas y B5 queda pendiente de implementación; B6/B7 siguen pendientes de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -61,6 +61,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | FE-04 | ✅ | Shell privado accesible (skip link, `header`/`nav`/`main`, `aria-current`) y sistema de diseño base propio sobre Tailwind: `Page`, `Button`, `TextField` y estados `Loading`/`Empty`/`Error` (F2, ADR-0005). Evidencia: `frontend/src/components/`, `frontend/src/app/(app)/`. |
 | FE-05 | ✅ | Categorías (F3): `/categories` server-rendered con listar/crear/renombrar/borrar vía Route Handlers same-origin, validación de UX (trim, 1–100), confirmación de borrado en dos pasos y errores 401/403/404/409 duplicado/409 en uso/422/red distintos. Evidencia: `frontend/src/app/(app)/categories/`, `frontend/src/app/api/categories/`, `frontend/src/lib/api/`. Verificado E2E contra backend real el 2026-12-14. |
 | FE-06 | ✅ | Movimientos (F4): `/movements` server-rendered con listar/crear/editar/borrar lógico vía Route Handlers same-origin, formulario validado (tipo, categoría, monto decimal string, fecha, descripción), confirmación de borrado en dos pasos, filtros de cliente (fecha inclusive, categoría, tipo) y estados de carga/vacío/sin resultados/error. Evidencia: `frontend/src/app/(app)/movements/`, `frontend/src/app/api/movements/`, `frontend/src/lib/api/`. Verificado E2E contra backend real el 2026-12-14. |
+| FE-07 | ✅ | Dashboard mensual (F5, ADR-0006): `/` consulta el resumen del mes seleccionado y el anterior desde `GET /movements/summary`; presenta balance neto, ingresos, gastos y categorías, permite navegar por mes; mantiene auth/errores/empty state y formato COP exacto. Evidencia: `frontend/src/app/(app)/page.tsx`, `frontend/src/lib/api/client.ts`. Lint/build pasan; validación E2E visual confirmada por el usuario; sin tests automatizados propios todavía. |
 | AI-00 | ⛔ | Sin integración de Ollama/LLM ni orquestación de tools. |
 
 ## 2. Defectos e incongruencias
@@ -130,7 +131,13 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | FE-05 | ✅ | Categorías (F3): `/categories` con listar/crear/renombrar/borrar contra el contrato real, validación local 1–100, confirmación de borrado, `router.refresh()` tras mutar y errores del backend diferenciados (409 duplicado vs 409 en uso, 401, 403, 404, 422, timeout/red). Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
 | FE-06 | ✅ | Movimientos (F4): `/movements` con alta/edición/borrado lógico contra el contrato real, monto como string decimal exacto (máximo 2 decimales, sin `parseFloat`), fecha `YYYY-MM-DD`, descripción ≤255 y selección de categoría; confirmación de borrado; `router.refresh()` tras mutar y errores 401/403/404/422/timeout/red. Filtros de fecha inclusivos, categoría y tipo aplicados en el cliente porque `GET /movements/` no acepta filtros ni paginación; se distingue "sin movimientos" de "sin resultados". Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
 
-### 3.5 IA
+### 3.5 Cuentas (decisión aceptada; implementación pendiente)
+
+| ID | Estado | Tarea |
+|---|---|---|
+| BE-ACC-01 | ⛔ | Implementar cuentas owner-scoped: cuenta Efectivo inicial por usuario y cuentas bancarias adicionales; asociar movimientos income/expense a la cuenta donde ocurrió. ADR-0007. Saldo inicial y cálculo de saldo requieren decisión posterior. |
+
+### 3.6 IA
 
 | ID | Estado | Tarea |
 |---|---|---|
@@ -179,6 +186,9 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 F4: tests RTL cubren validación local de monto (vacío, cero, negativo, más de 2 decimales, formato inválido), fecha y descripción larga; alta con monto string exacto; edición con foco en el primer campo; cancelar; confirmación/cancelación y ejecución del borrado; filtros por fecha inclusiva, categoría y tipo; distinción entre lista vacía y filtro sin resultados con "Clear filters"; estado sin categorías con enlace a `/categories`; y errores 401/403/404/422/red.
 - [x] 🔎 F4: tests de Route Handlers cubren `Origin` ausente/ajeno, cuerpo inválido (tipo, UUID de categoría, monto número/cero/negativo/3 decimales, fecha, descripción), id de ruta malformado, falta de cookie, éxito con string exacto y traducción de 401/403/404/422/red/timeout; la respuesta nunca contiene el token.
 - [x] 🔎 F4 manual E2E contra backend real en Chrome headless (2026-12-14): login, `/movements` sin categorías con enlace a `/categories` y `aria-current`, creación de dos categorías, alta de gasto/ingreso con montos string exactos (`12.50`, `1000.00`), rechazo local de 3 decimales sin crear fila, edición con foco en el primer campo y monto `99.99`, filtros de tipo/categoría/fecha inclusiva, estado "sin resultados" con "Clear filters", confirmación y cancelación de borrado, borrado lógico de ambos movimientos, 422 de fecha/categoría, 404 de movimiento inexistente/id malformado, 401 forzado con cookie falsa → `/api/session/expired` → `/login` y cookie borrada, outline de 2px por teclado y 375px sin overflow. Datos de prueba locales: categoría `E2E F4 Food` con dos movimientos soft-deleted (la FK `RESTRICT` impide borrar la categoría); no se limpiaron por la regla de no tocar la BD.
+- [x] 🔎 F5: `frontend/`: `npm run lint` y `npm run build` en verde; TypeScript incluido en build y `/` aparece como ruta dinámica (2026-12-14).
+- [x] 🔎 F5 manual E2E visual confirmada por el usuario en navegador local (2026-12-14), usando una base aislada con datos sintéticos: login; resumen de diciembre 2026 y comparación con noviembre; navegación a noviembre y regreso a diciembre. Datos esperados/mostrados: diciembre COP 500.000 de ingresos, COP 20.000 de gastos, COP 480.000 de balance; noviembre COP 450.000, COP 18.000 y COP 432.000; categorías Nómina y Comida. API registró respuestas 200 para los resúmenes mensuales consultados. La base `personal_manager_f5_e2e` no es la base de desarrollo y conserva únicamente registros sintéticos de verificación.
+- [ ] 🔎 F5: agregar y ejecutar tests automatizados de renderizado, navegación mensual, errores y estado vacío.
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
 ## 5. Incongruencias documentación ↔ código
@@ -205,9 +215,10 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 Registrar como ADR cuando se decidan:
 
 - [x] Framework/tooling de frontend (ADR-0003), estrategia de auth en navegador (ADR-0004, FE-02) y sistema de diseño base (ADR-0005, FE-04).
-- [ ] Modelo de cuentas (efectivo/banco/crédito), transferencias vs ingreso/gasto.
+- [x] Alcance del dashboard y navegación mensual (ADR-0006); F5 implementada y validada visualmente.
+- [x] Cuentas básicas y clasificación de movimientos (ADR-0007); implementación B5 pendiente. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias siguen sin definir.
 - [ ] Presupuestos y transacciones recurrentes.
-- [ ] Multimoneda y reglas de conversión (hoy solo `COP`).
+- [x] Moneda única COP según ADR-0002; multimoneda y reglas de conversión quedan aplazadas.
 - [ ] Ubicación de la orquestación IA, runtime y política de confirmación.
 - [ ] Respaldo/exportación de datos y límites de privacidad.
 
@@ -217,7 +228,7 @@ Registrar como ADR cuando se decidan:
 2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 cubre precisión de dinero y agregaciones (B4).
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
-5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005), F3 ✅ (categorías UI, verificada E2E) y F4 ✅ (movimientos UI, verificada E2E el 2026-12-14); F5 (dashboard y resúmenes) es la siguiente fase.
+5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005), F3 ✅ (categorías UI, verificada E2E), F4 ✅ (movimientos UI, verificada E2E) y F5 ✅ implementada y verificada visualmente según ADR-0006; quedan pendientes tests automatizados propios de F5.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 

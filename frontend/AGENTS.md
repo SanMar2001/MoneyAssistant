@@ -58,8 +58,8 @@ executing them.
   helper for Client Components), `src/lib/auth/` (session cookie + `Origin`
   check), `src/app/api/session/` (login/logout Route Handlers),
   `src/app/api/categories/` and `src/app/api/movements/` (same-origin
-  mutations), `src/app/(app)/` (private route group: shell layout, profile
-  page, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
+  mutations), `src/app/(app)/` (private route group: shell layout, monthly
+  summary dashboard at `/`, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
   (form, outside the shell), `src/components/` (design-system primitives) and
   `src/proxy.ts` (UX redirect only).
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
@@ -84,6 +84,10 @@ executing them.
   category and type filters run in the client over the owner-scoped list; do
   not add backend filter parameters without a backend change and tests.
   Distinguish an empty list from an empty filter result.
+- `/` (F5, ADR-0006) reads `GET /movements/summary` server-side for the selected
+  month and previous month. Month navigation uses a `month=YYYY-MM` query
+  parameter; keep COP amounts as decimal strings and use backend aggregates as
+  the financial source of truth. Show empty and failure states distinctly.
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.

@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a Next.js frontend with BFF authentication, a categories UI and a movements UI, but no dashboard yet. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, and a monthly dashboard. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -32,16 +32,18 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - PostgreSQL development service via Docker Compose.
 - Initial Category and Movement ORM models.
 - Minimal Next.js (App Router + TypeScript) frontend with lint and tests.
-- Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, a private profile route and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
+- Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, private routes and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
 - Accessible frontend shell and base design system (F2): private route group with skip link, header/nav/main landmarks, and reusable `Page`/`Button`/`TextField`/loading-empty-error components on Tailwind defaults (ADR-0005).
 - Categories UI (F3): `/categories` lists, creates, renames and deletes owner-scoped categories through same-origin Route Handlers, with local validation, distinct backend errors (409 duplicate vs in-use, 401/403/404/422, network) and inline delete confirmation.
 - Movements UI (F4): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation and client-side date/category/type filters (the backend list route has no filters or pagination).
+- Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006).
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
-and owner-scoped summaries (B4) are in place. Accounts/transfers, budgets,
-recurring movements, and AI tooling are still pending, so do not treat the
-current API as production-ready or expose it to an untrusted network.
+and owner-scoped summaries (B4) are in place. The account model is documented
+in ADR-0007 but is not implemented yet. Budgets, recurring movements, and AI
+tooling are also pending, so do not treat the current API as production-ready
+or expose it to an untrusted network.
 
 ## Repository layout
 
@@ -97,7 +99,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories and movements UI are implemented. Client-state approach and the dashboard UI are still undecided.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -204,9 +206,10 @@ npm run build
 `API_BASE_URL` is server-only and must point at the running FastAPI backend
 (never `NEXT_PUBLIC_*`). `/login` posts to `POST /api/session`, which validates
 `Origin`, calls the backend and stores the access token in an `httpOnly` session
-cookie. `/` is private and reads `/users/me` server-side; the backend remains
-the authorization authority. Manual browser login→profile→logout was verified
-against a local backend on 2026-12-14. The private route group renders an
+cookie. `/` is private and loads the financial summary server-side; the backend
+remains the authorization authority. Manual browser login→profile→logout was
+verified against a local backend on 2026-12-14 before F5 replaced the home page.
+The private route group renders an
 accessible shell (skip link, `header`/`nav`/`main`, visible focus) and shares
 the components under `src/components/`; `/login` stays outside the shell
 ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)). `/categories`
@@ -221,6 +224,11 @@ run in the client because the backend list route has no filters or pagination.
 Frontend lint/test/build was last verified green with 102 tests, and the
 movements UI was verified end-to-end against a local backend in Chrome headless
 on 2026-12-14.
+
+The F5 monthly dashboard was visually reviewed by the project owner on
+2026-12-14 against an isolated local E2E database with synthetic November and
+December 2026 movements. Frontend lint/build pass; F5-specific automated tests
+have not been added or run.
 
 ## Current API surface
 
