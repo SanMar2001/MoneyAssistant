@@ -6,6 +6,7 @@ import type {
   LoginResponse,
   Movement,
   MovementInput,
+  MovementSummary,
   UserProfile,
 } from "./types";
 
@@ -149,6 +150,19 @@ export async function listMovements(token: string): Promise<Movement[]> {
   const response = await request<ApiResponse<Movement[]>>("/movements/", {
     token,
   });
+  return response.body;
+}
+
+export async function getMovementSummary(
+  token: string,
+  dateFrom: string,
+  dateTo: string,
+): Promise<MovementSummary> {
+  const query = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+  const response = await request<ApiResponse<MovementSummary>>(
+    `/movements/summary?${query.toString()}`,
+    { token },
+  );
   return response.body;
 }
 

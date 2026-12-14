@@ -41,6 +41,31 @@ export interface MovementInput {
   description: string | null;
 }
 
+export interface MovementCategorySummary {
+  category_id: string;
+  category_name: string;
+  type: MovementType;
+  total: string;
+}
+
+export interface MovementPeriodSummary {
+  period: string;
+  income: string;
+  expense: string;
+  balance: string;
+}
+
+export interface MovementSummary {
+  currency: string;
+  date_from: string | null;
+  date_to: string | null;
+  total_income: string;
+  total_expense: string;
+  balance: string;
+  by_category: MovementCategorySummary[];
+  by_period: MovementPeriodSummary[];
+}
+
 export interface LoginResponse {
   access_token: string;
   token_type: string;
