@@ -1,8 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.exceptions.movement import (
@@ -12,10 +12,17 @@ from backend.exceptions.movement import (
     MovementNotFoundError,
 )
 from backend.models.category import Category
-from backend.models.movement import Movement
-from backend.schemas.movement import MovementCreate, MovementUpdate
+from backend.models.movement import Movement, MovementType
+from backend.schemas.movement import (
+    CategorySummary,
+    MovementCreate,
+    MovementSummary,
+    MovementUpdate,
+    PeriodSummary,
+)
 
 MONEY_QUANTUM = Decimal("0.01")
+ZERO = Decimal("0.00")
 MAX_AMOUNT = Decimal("999999999999.99")  # NUMERIC(14, 2) bound.
 
 # Single-currency application for now (ADR-0002); multi-currency needs a
@@ -152,3 +159,94 @@ async def delete_movement(
     await db.commit()
 
     return movement
+
+
+def _money(value: Decimal | None) -> Decimal:
+    # Aggregates stay Decimal end-to-end; quantize is a no-op guard, not a
+    # float round-trip. Only COP is supported, so sums are single-currency.
+    if value is None:
+        return ZERO
+    return value.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+async def summarize_movements(
+    db: AsyncSession,
+    user_id: UUID,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> MovementSummary:
+    conditions = [
+        Movement.user_id == user_id,
+        Movement.deleted_at.is_(None),
+    ]
+    if date_from is not None:
+        conditions.append(Movement.occurred_at >= date_from)
+    if date_to is not None:
+        conditions.append(Movement.occurred_at <= date_to)
+
+    totals_result = await db.execute(
+        select(Movement.type, func.sum(Movement.amount))
+        .where(*conditions)
+        .group_by(Movement.type)
+    )
+    totals = {
+        movement_type: total for movement_type, total in totals_result
+    }
+    total_income = _money(totals.get(MovementType.INCOME))
+    total_expense = _money(totals.get(MovementType.EXPENSE))
+
+    category_result = await db.execute(
+        select(
+            Movement.category_id,
+            Category.name,
+            Movement.type,
+            func.sum(Movement.amount),
+        )
+        .join(Category, Category.id == Movement.category_id)
+        .where(*conditions)
+        .group_by(Movement.category_id, Category.name, Movement.type)
+        .order_by(Category.name, Movement.type)
+    )
+    by_category = [
+        CategorySummary(
+            category_id=category_id,
+            category_name=category_name,
+            type=movement_type,
+            total=_money(total),
+        )
+        for category_id, category_name, movement_type, total in category_result
+    ]
+
+    # shortcut: periods are fixed to calendar months; add a group_by option
+    # when the UI needs day/week/quarter buckets.
+    period_expr = func.to_char(Movement.occurred_at, "YYYY-MM")
+    period_result = await db.execute(
+        select(period_expr, Movement.type, func.sum(Movement.amount))
+        .where(*conditions)
+        .group_by(period_expr, Movement.type)
+        .order_by(period_expr)
+    )
+    periods: dict[str, dict[MovementType, Decimal]] = {}
+    for period, movement_type, total in period_result:
+        periods.setdefault(period, {})[movement_type] = _money(total)
+    by_period = [
+        PeriodSummary(
+            period=period,
+            income=amounts.get(MovementType.INCOME, ZERO),
+            expense=amounts.get(MovementType.EXPENSE, ZERO),
+            balance=amounts.get(MovementType.INCOME, ZERO)
+            - amounts.get(MovementType.EXPENSE, ZERO),
+        )
+        for period, amounts in periods.items()
+    ]
+
+    return MovementSummary(
+        currency=SUPPORTED_CURRENCY,
+        date_from=date_from,
+        date_to=date_to,
+        total_income=total_income,
+        total_expense=total_expense,
+        balance=total_income - total_expense,
+        by_category=by_category,
+        by_period=by_period,
+    )

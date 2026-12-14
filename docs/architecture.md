@@ -156,7 +156,10 @@ delete: every query filters both `id` and `user_id`; `amount` is normalized with
 `Decimal`/`ROUND_HALF_UP` to `NUMERIC(14,2)` and must be positive and in range;
 `currency` is limited to `COP` for now; `occurred_at` defaults to today;
 create/update reject a category that is foreign or unknown with the same 422;
-reads exclude `deleted_at IS NOT NULL`. Keep transaction boundaries and domain
+reads and aggregations exclude `deleted_at IS NOT NULL`. `summarize_movements`
+returns the actor's balance, totals per category, and monthly totals within an
+optional inclusive `date_from`/`date_to` range, summing `NUMERIC` in PostgreSQL
+and serializing money as decimal strings. Keep transaction boundaries and domain
 validation explicit.
 
 ### `exceptions/`
@@ -206,10 +209,12 @@ to its own rows. List/create/update/delete filter by both movement `id` and the
 actor's `user_id`; missing, foreign, and soft-deleted movements return the same
 404. A movement whose category is foreign/unknown (on create or category update)
 returns 422 without leaking whether the category exists. Deletion sets
-`deleted_at` and never removes the row.
+`deleted_at` and never removes the row. `GET /movements/summary` returns the
+actor's balance, per-category totals, and monthly totals, optionally filtered by
+inclusive `date_from`/`date_to`; soft-deleted movements are excluded and an
+inverted range returns 422.
 
 Remaining gaps:
-- Summary/aggregation endpoints (B4).
 - Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
 - Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
 

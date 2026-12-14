@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos) y F0 (frontend) commiteadas. `main` local está 7 commits por delante de `origin/main` (sin push). Siguiente fase: B4 (resúmenes).
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes) y F0 (frontend) implementadas y commiteadas; suite backend en verde (95 tests). No queda fase de dominio sin decisión previa: lo siguiente (B5/B6/B7, F1) requiere ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -102,7 +102,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | BE-DOM-07 | ✅ | Lecturas excluyen `deleted_at IS NOT NULL`; `DELETE /movements/{id}` hace borrado lógico y nunca físico. |
 | BE-DOM-08 | ✅ | Borrar categoría con cualquier movimiento (incluido soft-deleted) se rechaza con 409; FK `ON DELETE RESTRICT` aplicada por `57a9a9ae0a94` (ADR-0002). |
 | BE-DOM-09 | ✅ | Redondeo `ROUND_HALF_UP` a 2 decimales en la frontera de servicio; rechazo de montos ≤ 0 o > `NUMERIC(14,2)`. |
-| BE-DOM-10 | ⛔ | Resúmenes/agregaciones (balance, por categoría, por período) excluyendo soft-deleted. Pendiente en B4. |
+| BE-DOM-10 | ✅ | Resúmenes/agregaciones scoped al actor: balance, por categoría y por mes (`GET /movements/summary`), filtro inclusivo `date_from`/`date_to`, excluye soft-deleted y serializa dinero como string. Evidencia: `services/movement_service.py`, `api/movements.py`, `tests/test_summaries_db.py`. |
 
 ### 3.3 Pruebas
 
@@ -112,7 +112,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | TEST-01 | ✅ | Fixtures de BD aislada: BD de test dedicada, migraciones reales, `TRUNCATE` por test, engine/sesión async y cliente ASGI (`tests/conftest.py`). |
 | TEST-02 | ✅ | Cubiertos login ok/fallido, usuario inactivo, token malformado/expirado, rol (USER/ADMIN), DELETE admin-only con desactivación, bootstrap, `/health`, preflight CORS y `DB_ECHO`. |
 | TEST-03 | ✅ | Ownership cruzado cubierto para categorías (`tests/test_categories_db.py`) y movimientos (`tests/test_movements_db.py`): lecturas/edición/borrado ajenos → 404; admin scoped a sus filas. |
-| TEST-04 | 🟡 | Precisión y redondeo de dinero cubiertos (`ROUND_HALF_UP`, `NUMERIC(14,2)`, límites y serialización exacta). Totales/agregaciones siguen pendientes de B4. |
+| TEST-04 | ✅ | Precisión/redondeo y agregaciones cubiertos: `ROUND_HALF_UP`, `NUMERIC(14,2)`, límites, serialización exacta y sumas sin error de float (`tests/test_summaries_db.py`). |
 | TEST-05 | ✅ | Migración `upgrade head` + `downgrade base` en BD temporal única, con drop verificado en teardown. |
 
 ### 3.4 Frontend
@@ -148,7 +148,8 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 `DELETE /users/{id}` desactiva (`active=false`) y preserva historial.
 - [x] 🔎 Categorías y movimientos: un usuario no puede leer, editar ni borrar los de otro (404); admin scoped a sus propias filas.
 - [x] 🔎 `amount` con más de 2 decimales se redondea `ROUND_HALF_UP` y persiste como `NUMERIC(14,2)`; montos ≤ 0 o fuera de rango → 422.
-- [x] 🔎 Movimientos soft-deleted no aparecen en listados (agregaciones quedan en B4); `GET`/`PATCH`/`DELETE` posteriores → 404 y la fila se conserva con `deleted_at`.
+- [x] 🔎 Movimientos soft-deleted no aparecen en listados ni en agregaciones; `GET`/`PATCH`/`DELETE` posteriores → 404 y la fila se conserva con `deleted_at`.
+- [x] 🔎 `GET /movements/summary` devuelve balance, total por categoría y por mes, scoped al actor, con dinero exacto como string y filtro de fechas inclusivo; soft-deleted excluidos; rango invertido → 422.
 - [x] 🔎 No se puede borrar una categoría con movimientos activos ni soft-deleted (409; FK RESTRICT).
 - [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
 - [x] 🔎 `ruff check .` pasa sin errores.
@@ -166,6 +167,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Categorías | ADR-0001: pertenecen al usuario, unicidad `(user_id, name)`, nunca confiar en `user_id` del cliente | Coincide: servicio y rutas filtran por el actor; otro usuario → 404; no se expone `user_id` |
 | Movimientos | ADR-0001/0002: scoped al actor, `amount>0`, categoría del mismo usuario, `currency` COP | Coincide: servicio y rutas filtran por `id` + `user_id`; ajeno/inexistente/soft-deleted → 404 idéntico; categoría ajena/inexistente → 422 idéntico; no se expone `user_id` |
 | Dinero | ADR-0002: `NUMERIC(14,2)`, `ROUND_HALF_UP`, solo COP | Coincide: `Decimal` + `quantize`; límites validados; `amount` se serializa como string exacto de 2 decimales |
+| Resúmenes | Roadmap B4: balance, por categoría y por período, excluyendo soft-deleted | Coincide: `GET /movements/summary` agrega con `SUM(NUMERIC)`, scoped al actor, agrupa por mes y serializa totales como string |
 | Borrado de movimiento | ADR-0002: soft delete, lecturas excluyen `deleted_at IS NOT NULL` | Coincide: `DELETE` setea `deleted_at`; no hay borrado físico |
 | Borrado de categoría | ADR-0002: categoría con movimientos no se borra | Coincide: pre-chequeo + FK `ON DELETE RESTRICT` (incluye soft-deleted) |
 | Tests | B1: fixtures de BD aislada y suite base | Coincide: `tests/conftest.py` + suite B1 sobre PostgreSQL de test |
@@ -188,7 +190,7 @@ Registrar como ADR cuando se decidan:
 1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03) — ✅ B0 completado.
 2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 mantiene pendientes los totales/agregaciones de B4.
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
-4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04).
+4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
 5. **Frontend**: F0 ✅; F1 (cliente API + auth) ya puede avanzar contra contratos B0, previa decisión FE-02.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.

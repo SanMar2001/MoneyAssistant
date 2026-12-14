@@ -25,6 +25,7 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Focused backend tests for auth, authorization, JWT, CORS, deactivation, and password validation.
 - Owner-scoped Category CRUD (create/list/update/delete) with per-user name uniqueness and a 409 when deleting a category that any movement references.
 - Owner-scoped Movement CRUD (create/list/update/soft delete) with `ROUND_HALF_UP` money quantization to `NUMERIC(14,2)`, `COP`-only currency validation, event-date validation, and the same-user category invariant.
+- Owner-scoped summaries (`GET /movements/summary`): balance, totals per category, and monthly totals, with optional inclusive date filters; soft-deleted movements excluded and money serialized as exact strings.
 - PostgreSQL migration enforcing `ON DELETE RESTRICT` on `movements.category_id`.
 - SQLAlchemy async database setup.
 - Alembic migrations for users, categories, and movements (including ownership/money/date/audit and the category FK delete rule).
@@ -33,10 +34,10 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Minimal Next.js (App Router + TypeScript) frontend scaffold with lint and tests.
 
 Authentication hardening (B0), the isolated test suite (B1), category
-ownership/delete rules (B2), and movement CRUD with money/ownership validation
-(B3) are in place. Summary/aggregation endpoints are still pending (B4), so do
-not treat the current API as production-ready or expose it to an untrusted
-network.
+ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
+and owner-scoped summaries (B4) are in place. Accounts/transfers, budgets,
+recurring movements, and AI tooling are still pending, so do not treat the
+current API as production-ready or expose it to an untrusted network.
 
 ## Repository layout
 
@@ -173,7 +174,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category and B3 movement ownership/validation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, and B4 summary ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
 
 ```bash
 cd backend
@@ -181,7 +182,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Last verified for B3: `86 passed` (twice in a row) and `All checks passed!`. PostgreSQL must be running; the suite does not use the development database.
+Last verified for B4: `95 passed` and `All checks passed!`. PostgreSQL must be running; the suite does not use the development database.
 
 ### Frontend (scaffold)
 
@@ -215,6 +216,7 @@ This is a description of routes found in the current code, not a promise of stab
 | DELETE | `/categories/{category_id}` | Delete an empty category; 200; missing/foreign → 404, has movements → 409 |
 | POST | `/movements/` | Create a movement for the authenticated user; 201; foreign/unknown category → 422; invalid money/currency/date → 422 |
 | GET | `/movements/` | List the authenticated user's non-deleted movements; 200; order `occurred_at DESC, created_at DESC` |
+| GET | `/movements/summary` | Balance, per-category and monthly totals for the authenticated user; optional inclusive `date_from`/`date_to`; 200; inverted range → 422 |
 | PATCH | `/movements/{movement_id}` | Partially update the authenticated user's movement; 200; missing/foreign/soft-deleted → 404 |
 | DELETE | `/movements/{movement_id}` | Soft delete (`deleted_at`), never hard delete; 200; missing/foreign/soft-deleted → 404 |
 

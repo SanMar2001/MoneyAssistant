@@ -1,7 +1,8 @@
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_current_user
@@ -11,6 +12,7 @@ from backend.schemas.common import ApiResponse
 from backend.schemas.movement import (
     MovementCreate,
     MovementResponse,
+    MovementSummary,
     MovementUpdate,
 )
 from backend.services import movement_service
@@ -48,6 +50,29 @@ async def list_movements_endpoint(
     return {
         "status": status.HTTP_200_OK,
         "body": movements,
+    }
+
+
+@router.get("/summary", response_model=ApiResponse[MovementSummary])
+async def movement_summary_endpoint(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+):
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="date_from must be before or equal to date_to",
+        )
+
+    summary = await movement_service.summarize_movements(
+        db, current_user.id, date_from, date_to
+    )
+
+    return {
+        "status": status.HTTP_200_OK,
+        "body": summary,
     }
 
 
