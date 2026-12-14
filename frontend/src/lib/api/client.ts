@@ -1,0 +1,98 @@
+import "server-only";
+
+import type { ApiResponse, LoginResponse, UserProfile } from "./types";
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+export type ApiErrorKind =
+  | "unauthorized"
+  | "forbidden"
+  | "network"
+  | "timeout"
+  | "http";
+
+export class ApiError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly status: number | null;
+
+  constructor(kind: ApiErrorKind, status: number | null, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+function apiBaseUrl(): string {
+  const value = process.env.API_BASE_URL;
+  if (!value) {
+    throw new ApiError("http", null, "API_BASE_URL is not configured");
+  }
+  return value.replace(/\/+$/, "");
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST";
+  body?: unknown;
+  token?: string;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: options.method ?? "GET",
+      headers,
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new ApiError("timeout", null, "The API request timed out");
+    }
+    throw new ApiError("network", null, "Could not reach the API");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("unauthorized", 401, "Unauthorized");
+  }
+  if (response.status === 403) {
+    throw new ApiError("forbidden", 403, "Forbidden");
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      "http",
+      response.status,
+      `API request failed with status ${response.status}`,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function login(
+  email: string,
+  password: string,
+): Promise<LoginResponse> {
+  return request<LoginResponse>("/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
+}
+
+export async function getCurrentUser(token: string): Promise<UserProfile> {
+  const response = await request<ApiResponse<UserProfile>>("/users/me", {
+    token,
+  });
+  return response.body;
+}
