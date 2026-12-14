@@ -229,7 +229,7 @@ export function MovementsManager({
     return (
       <EmptyState
         description={
-          <p>
+          <>
             You need at least one category before recording movements.{" "}
             <Link
               className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
@@ -238,7 +238,7 @@ export function MovementsManager({
               Create a category
             </Link>
             .
-          </p>
+          </>
         }
         title="No categories yet"
       />
