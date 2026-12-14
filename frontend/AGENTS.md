@@ -53,6 +53,10 @@ executing them.
 
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
+- Current F1 layout: `src/lib/api/client.ts` (typed backend calls),
+  `src/lib/auth/` (session cookie + `Origin` check), `src/app/api/session/`
+  (login/logout Route Handlers), `src/app/login/` (form), `src/app/page.tsx`
+  (private profile page) and `src/proxy.ts` (UX redirect only).
 - Mutating/bloated requests from Client Components go through same-origin Route
   Handlers; every state-changing handler validates `Origin` (ADR-0004).
 - Define typed request/response contracts and keep them synchronized with backend schemas.

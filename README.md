@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a minimal Next.js frontend scaffold (no product features yet). AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a Next.js frontend with BFF authentication but no financial UI yet. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -31,7 +31,8 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Alembic migrations for users, categories, and movements (including ownership/money/date/audit and the category FK delete rule).
 - PostgreSQL development service via Docker Compose.
 - Initial Category and Movement ORM models.
-- Minimal Next.js (App Router + TypeScript) frontend scaffold with lint and tests.
+- Minimal Next.js (App Router + TypeScript) frontend with lint and tests.
+- Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, a private profile route and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -48,7 +49,7 @@ current API as production-ready or expose it to an untrusted network.
 ├── docker-compose.yml
 ├── .env                         # local only; never commit
 ├── docs/                        # architecture and decision records
-├── frontend/                     # Next.js App Router scaffold (F0); no features yet
+├── frontend/                     # Next.js App Router + BFF auth (F1); no financial UI yet
 └── backend/
     ├── AGENTS.md
     ├── .env                     # local backend settings; never commit
@@ -93,7 +94,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend features: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)); auth/token storage, API client, component library, and client-state approach are still undecided.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)) and auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md); component library, client-state approach and financial UI are still undecided.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -184,19 +185,25 @@ uv run ruff check .
 
 Last verified for B4: `95 passed` and `All checks passed!`. PostgreSQL must be running; the suite does not use the development database.
 
-### Frontend (scaffold)
+### Frontend
 
 Requires Node.js 20+ and npm. From `frontend/`:
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000
+cp .env.example .env.local   # API_BASE_URL=http://127.0.0.1:8000
+npm run dev                  # http://localhost:3000
 npm run lint
-npm test         # Vitest, non-watch
+npm test                     # Vitest, non-watch
 npm run build
 ```
 
-The current page is an "early development" placeholder; it does not call the backend yet.
+`API_BASE_URL` is server-only and must point at the running FastAPI backend
+(never `NEXT_PUBLIC_*`). `/login` posts to `POST /api/session`, which validates
+`Origin`, calls the backend and stores the access token in an `httpOnly` session
+cookie. `/` is private and reads `/users/me` server-side; the backend remains
+the authorization authority. A manual browser login→profile→logout check is
+still pending.
 
 ## Current API surface
 

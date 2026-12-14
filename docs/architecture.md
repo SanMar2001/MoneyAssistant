@@ -270,27 +270,43 @@ Treat prompt injection, malformed tool arguments, hallucinated tool names, model
 
 ## 9. Frontend
 
-`frontend/` is a minimal Next.js App Router + TypeScript scaffold (F0). The stack
-is recorded in [ADR-0003](decisions/0003-frontend-stack.md):
+`frontend/` is a Next.js App Router + TypeScript app. The stack is recorded in
+[ADR-0003](decisions/0003-frontend-stack.md):
 
 - Next.js App Router with `src/`, TypeScript, npm + `package-lock.json`.
 - Tailwind CSS (defaults), ESLint (Next config).
 - Vitest + React Testing Library + jsdom; `npm test` runs non-watch.
 - Data fetching: native `fetch` / Server Components.
 - No component library, state library, or E2E framework yet.
-- The home page is an "early development" placeholder; no login, API client, or
-  financial data.
+- `cacheComponents`/`partialPrefetching` were disabled in F1 to avoid
+  prerender/caching semantics that no current route needs (KI-FE-003).
 
-Auth/token storage is decided in [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md):
-the browser talks only to Next.js, the FastAPI access token is kept in an
-`httpOnly`, `SameSite=Lax` session cookie set by a same-origin Route Handler, and
-all backend calls carry the Bearer token from a server-only client. `proxy.ts`
-redirects unauthenticated app routes for UX only; the backend remains the
-authorization authority. No token in `localStorage`, no direct browser→FastAPI
-authenticated calls. F1 implements this; it is not built yet.
+Auth/token storage follows [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md)
+and is implemented in F1:
 
-Still undecided / later phases:
-- Typed API client, 401/403 handling, loading/empty/error states (F1/F2).
+- The browser talks only to Next.js; the backend URL is the server-only
+  `API_BASE_URL` env var (`frontend/.env.example`).
+- `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`
+  and `/users/me`. It maps 401/403 to distinct typed errors and reports
+  timeout/network failures explicitly.
+- `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
+  `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
+- `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
+  and returns `{ok:true}` only; `DELETE /api/session` validates `Origin` and
+  clears the cookie.
+- `/` is the private route: it reads the cookie server-side, calls `/users/me`
+  and shows the profile. A backend 401 redirects through
+  `GET /api/session/expired` (allowed to clear the cookie) back to `/login`;
+  a 403 renders an explicit authorization error. `/login` hosts the accessible
+  login form.
+- `src/proxy.ts` redirects unauthenticated app routes to `/login` based on
+  cookie presence only; it is UX, not authorization. The backend stays the
+  authority.
+- No token in `localStorage`/`sessionStorage`, response bodies, or client
+  bundles; no direct browser→FastAPI authenticated calls.
+
+Later phases:
+- Loading/empty states and reusable UI components (F2+).
 - State management and component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
@@ -301,8 +317,9 @@ place JWT secrets, DB credentials, or model-provider secrets in the client bundl
 
 - Root `.env`: Compose interpolation for PostgreSQL container.
 - `backend/.env`: backend Pydantic settings when working directory is `backend/`.
-- Sanitized templates: root `.env.example` and `backend/.env.example` (never commit real secrets).
+- Sanitized templates: root `.env.example`, `backend/.env.example` and `frontend/.env.example` (never commit real secrets).
 - Backend settings include `DB_ECHO` (default `false`) and `CORS_ORIGINS` (JSON array).
+- Frontend server-only settings: `API_BASE_URL` (default example `http://127.0.0.1:8000`); copy `frontend/.env.example` to `frontend/.env.local` for local runs.
 - Bootstrap the first admin from `backend/`:
   `uv run python -m backend.cli.bootstrap_admin --email admin@example.com`
   (omit `--password` to be prompted without echo).
@@ -323,7 +340,6 @@ ADRs live under `docs/decisions/`. Recorded:
 
 Still to record when decided:
 
-- Frontend API client conventions (FE-03).
 - Accounts/transfers and budgets/recurring model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.

@@ -141,5 +141,22 @@ reads the token.
 
 Accepted 2026-12-14 with options **1A** (session cookie), **2B** (`SameSite=Lax`
 plus origin check), and **3A** (cookie-delete logout with stateless JWT
-limitation). No auth or token-handling code exists yet; F1 implements this ADR.
-`docs/status.md` marks FE-02 done and tracks FE-03 as pending.
+limitation).
+
+Implemented in F1 (2026-12-14):
+
+- `frontend/src/lib/api/` — server-only typed client with `API_BASE_URL` and
+  distinct 401/403/timeout/network errors.
+- `frontend/src/lib/auth/` — cookie helpers (`ma_access_token`, `httpOnly`,
+  `SameSite=Lax`, `Path=/`, `Secure` in production, no `maxAge`) and the
+  same-origin check.
+- `POST /api/session` (login) and `DELETE /api/session` (logout) validate
+  `Origin`; the login response never contains the token.
+- `/login` form and the private `/` page; a backend 401 clears the cookie via
+  `GET /api/session/expired` and returns to `/login`, while 403 is shown as an
+  authorization error.
+- `frontend/src/proxy.ts` redirects unauthenticated routes for UX only.
+
+Known limitation remains: logout does not revoke the stateless JWT. The manual
+browser login→profile→logout check against a real backend is still pending;
+automated lint, Vitest and production build pass.
