@@ -30,7 +30,7 @@
 | ID | Sev. | Estado | Hallazgo | Evidencia | Acción sugerida |
 |---|---|---|---|---|---|
 | KI-FE-001 | minor | Abierto | ESLint 10 con plugins de `eslint-config-next` declaran peer `≤9`; `npm ci` emite warnings (lint pasa hoy). | `frontend/package.json` | Fijar `eslint ^9` o documentar la tolerancia. |
-| KI-FE-002 | major | Abierto | `next dev` añade bloques generados a `frontend/AGENTS.md` y ensucia el árbol de trabajo. | `frontend/next.config.ts` | `agentRules: false` / `experimental.agentUpgrade: false`, o commitear los bloques. |
+| KI-FE-002 | major | Resuelto (2026-12-14) | `next dev` añadía bloques generados a `frontend/AGENTS.md` y ensuciaba el árbol de trabajo. | `frontend/next.config.ts` | `agentRules: false` + `experimental.agentUpgrade: false`; `next dev` retiró los bloques y el árbol queda limpio. |
 | KI-FE-003 | minor | Resuelto (2026-12-14) | `cacheComponents` y `partialPrefetching` activos sin necesidad en F0; pueden cambiar la semántica de datos/caching en F1. | `frontend/next.config.ts` | Desactivados en F1: ninguna ruta necesita prerender/caching parcial y la ruta privada lee `cookies()`. |
 | KI-FE-004 | minor | Resuelto (2026-12-14) | Smoke test superficial: solo valida el heading; no cubre copy ni ausencia de llamadas al backend. | `frontend/src/app/page.test.tsx` | Sustituido en F1 por tests de cliente API, cookie, route handlers (Origin/401) y formulario de login. |
 | KI-FE-005 | minor | Abierto | Sin workflow de CI; F0 se validó solo localmente. | — | Añadir CI (lint/test/build) con Node 20. |

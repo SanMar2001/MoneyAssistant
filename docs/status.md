@@ -159,7 +159,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 F1: `POST /api/session` rechaza `Origin` ausente/ajeno con 403 y setea cookie `httpOnly`/`SameSite=Lax`/sin `maxAge`; la respuesta no contiene el token.
 - [x] 🔎 F1: `DELETE /api/session` borra la cookie; `/` sin cookie redirige a `/login` vía `proxy.ts`.
 - [x] 🔎 F1: 401 del backend en la ruta privada limpia la cookie (`/api/session/expired`) y vuelve a `/login`; 403 muestra error explícito, no un vacío.
-- [ ] 🔎 F1 manual end-to-end contra backend real con credenciales válidas (login → perfil → logout) en navegador.
+- [x] 🔎 F1 manual end-to-end contra backend real con credenciales válidas (login → perfil → logout) en navegador — verificado 2026-12-14 con un usuario de prueba local (login OK, perfil OK, logout OK).
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
 ## 5. Incongruencias documentación ↔ código

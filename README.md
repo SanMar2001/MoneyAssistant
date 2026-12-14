@@ -202,8 +202,8 @@ npm run build
 (never `NEXT_PUBLIC_*`). `/login` posts to `POST /api/session`, which validates
 `Origin`, calls the backend and stores the access token in an `httpOnly` session
 cookie. `/` is private and reads `/users/me` server-side; the backend remains
-the authorization authority. A manual browser login→profile→logout check is
-still pending.
+the authorization authority. Manual browser login→profile→logout was verified
+against a local backend on 2026-12-14.
 
 ## Current API surface
 
