@@ -54,20 +54,21 @@ executing them.
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
 - Current layout: `src/lib/api/client.ts` (typed backend calls, including
-  categories), `src/lib/auth/` (session cookie + `Origin` check),
-  `src/app/api/session/` (login/logout Route Handlers),
-  `src/app/api/categories/` (same-origin category mutations),
-  `src/app/(app)/` (private route group: shell layout, profile page,
-  `/categories` page, route `loading.tsx`), `src/app/login/` (form, outside
-  the shell), `src/components/` (design-system primitives) and `src/proxy.ts`
-  (UX redirect only).
+  categories and movements), `src/lib/api/browser.ts` (same-origin `fetch`
+  helper for Client Components), `src/lib/auth/` (session cookie + `Origin`
+  check), `src/app/api/session/` (login/logout Route Handlers),
+  `src/app/api/categories/` and `src/app/api/movements/` (same-origin
+  mutations), `src/app/(app)/` (private route group: shell layout, profile
+  page, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
+  (form, outside the shell), `src/components/` (design-system primitives) and
+  `src/proxy.ts` (UX redirect only).
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
-  `Page`, `Button`, `TextField`, `LoadingState`, `EmptyState`, `ErrorState`,
-  `AppNav` and `LogoutButton`. Reuse them instead of forking per-screen
-  button/field styles. `Page` owns the page `<main id="main-content">` and its
-  single `<h1>`; keep one `h1` per page and visible `focus-visible` styles.
-  No component library, token layer or theme toggle (Tailwind defaults,
-  media-based `dark:`).
+  `Page`, `Button`, `TextField`, `SelectField`, `LoadingState`, `EmptyState`,
+  `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
+  per-screen button/field styles. `Page` owns the page `<main
+  id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
+  `focus-visible` styles. No component library, token layer or theme toggle
+  (Tailwind defaults, media-based `dark:`).
 - Mutating/bloated requests from Client Components go through same-origin Route
   Handlers; every state-changing handler validates `Origin` (ADR-0004).
 - `/categories` (F3) keeps forms inline: local name validation (trim, 1–100)
@@ -75,6 +76,14 @@ executing them.
   modal), `role="alert"` errors, and `router.refresh()` after a successful
   mutation. The server remains authoritative for validation, ownership and
   the 409 duplicate/in-use distinction.
+- `/movements` (F4) uses one form that alternates create/edit, native labelled
+  selects for type/category, exact decimal strings for money (digits and at
+  most two decimals; never `parseFloat`, never silent rounding), dates as
+  `YYYY-MM-DD` without timezone conversion, and an inline two-step delete
+  confirmation. `GET /movements/` has no filters or pagination, so date,
+  category and type filters run in the client over the owner-scoped list; do
+  not add backend filter parameters without a backend change and tests.
+  Distinguish an empty list from an empty filter result.
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.

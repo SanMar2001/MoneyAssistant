@@ -4,6 +4,8 @@ import type {
   ApiResponse,
   Category,
   LoginResponse,
+  Movement,
+  MovementInput,
   UserProfile,
 } from "./types";
 
@@ -139,6 +141,48 @@ export async function deleteCategory(
 ): Promise<void> {
   await request<ApiResponse<{ message: string }>>(
     `/categories/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
+}
+
+export async function listMovements(token: string): Promise<Movement[]> {
+  const response = await request<ApiResponse<Movement[]>>("/movements/", {
+    token,
+  });
+  return response.body;
+}
+
+export async function createMovement(
+  token: string,
+  input: MovementInput,
+): Promise<Movement> {
+  const response = await request<ApiResponse<Movement>>("/movements/", {
+    method: "POST",
+    body: input,
+    token,
+  });
+  return response.body;
+}
+
+export async function updateMovement(
+  token: string,
+  id: string,
+  input: MovementInput,
+): Promise<Movement> {
+  const response = await request<ApiResponse<Movement>>(
+    `/movements/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: input, token },
+  );
+  return response.body;
+}
+
+// The backend answers DELETE with 200 and a body; the caller ignores it.
+export async function deleteMovement(
+  token: string,
+  id: string,
+): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/movements/${encodeURIComponent(id)}`,
     { method: "DELETE", token },
   );
 }

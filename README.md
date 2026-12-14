@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a Next.js frontend with BFF authentication and a categories UI, but no movements UI yet. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a partial FastAPI backend foundation and a Next.js frontend with BFF authentication, a categories UI and a movements UI, but no dashboard yet. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -35,6 +35,7 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, a private profile route and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
 - Accessible frontend shell and base design system (F2): private route group with skip link, header/nav/main landmarks, and reusable `Page`/`Button`/`TextField`/loading-empty-error components on Tailwind defaults (ADR-0005).
 - Categories UI (F3): `/categories` lists, creates, renames and deletes owner-scoped categories through same-origin Route Handlers, with local validation, distinct backend errors (409 duplicate vs in-use, 401/403/404/422, network) and inline delete confirmation.
+- Movements UI (F4): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation and client-side date/category/type filters (the backend list route has no filters or pagination).
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -51,7 +52,7 @@ current API as production-ready or expose it to an untrusted network.
 ├── docker-compose.yml
 ├── .env                         # local only; never commit
 ├── docs/                        # architecture and decision records
-├── frontend/                     # Next.js App Router, BFF auth + shell + categories UI (F3)
+├── frontend/                     # Next.js App Router, BFF auth + shell + categories + movements UI (F4)
 └── backend/
     ├── AGENTS.md
     ├── .env                     # local backend settings; never commit
@@ -96,7 +97,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), and the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)). Client-state approach and the movements/dashboard UI are still undecided.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories and movements UI are implemented. Client-state approach and the dashboard UI are still undecided.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -212,6 +213,13 @@ the components under `src/components/`; `/login` stays outside the shell
 loads the owner's categories server-side and mutates them through
 `POST /api/categories` and `PATCH`/`DELETE /api/categories/[id]`, which validate
 `Origin`, use the session cookie and inject the Bearer token server-side.
+`/movements` loads movements and categories server-side and mutates them through
+`POST /api/movements` and `PATCH`/`DELETE /api/movements/[id]` with the same
+`Origin`/cookie/Bearer rules. Amounts stay exact decimal strings (at most two
+decimals in the UI) and are never parsed as floats; date/category/type filters
+run in the client because the backend list route has no filters or pagination.
+Frontend lint/test/build was last verified green with 102 tests; a full movement
+E2E run against the real backend is still pending.
 
 ## Current API surface
 
@@ -249,7 +257,8 @@ Ownership, category scoping, money/dates/audit, and soft-delete follow
 implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
 `57a9a9ae0a94` (the latter sets `ON DELETE RESTRICT` on
 `movements.category_id`). Category and movement service-layer ownership and
-routes are implemented (B2/B3); summaries/aggregations remain pending (B4).
+routes are implemented (B2/B3), and owner-scoped summaries are implemented
+(B4).
 
 ## Security notes
 

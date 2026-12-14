@@ -17,7 +17,7 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
-    UI["Next.js app<br/>frontend/ (F0–F3: shell + auth + categories)"]
+    UI["Next.js app<br/>frontend/ (F0–F4: shell + auth + categories + movements)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
     Auth["Auth, user, category, movement routers"]
     Services["User, category & movement services"]
@@ -66,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # Next.js App Router + TS app (F0–F3)
+├── frontend/                 # Next.js App Router + TS app (F0–F4)
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -287,8 +287,9 @@ and is implemented in F1:
 - The browser talks only to Next.js; the backend URL is the server-only
   `API_BASE_URL` env var (`frontend/.env.example`).
 - `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`,
-  `/users/me` and the `/categories` CRUD. It maps 401/403 to distinct typed
-  errors and reports timeout/network failures explicitly.
+  `/users/me`, the `/categories` CRUD and the `/movements` CRUD. It maps
+  401/403 to distinct typed errors and reports timeout/network failures
+  explicitly.
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
   `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
@@ -341,8 +342,40 @@ F3 adds categories (2026-12-14):
   mutation. No optimistic state; the UI only renders backend data.
 - `AppNav` lists `/categories` and marks it with `aria-current="page"`.
 
+F4 adds movements (2026-12-14):
+
+- `/movements` is a private Server Component: it reads the session cookie,
+  loads `GET /movements/` and `GET /categories/` in parallel, redirects to
+  `/login` without a cookie or to `GET /api/session/expired` on a backend 401,
+  and renders `ErrorState` for 403 and other failures. With no categories it
+  renders an `EmptyState` linking to `/categories`, because a movement needs a
+  category.
+- `src/lib/api/client.ts` implements `listMovements`, `createMovement`,
+  `updateMovement` and `deleteMovement`. The amount stays an exact decimal
+  string end to end; `deleteMovement` tolerates the backend's 200 response
+  body while the browser handler returns 204.
+- `POST /api/movements` and `PATCH`/`DELETE /api/movements/[id]` are
+  same-origin Route Handlers. They validate `Origin`, the session cookie, the
+  route id (UUID; malformed → 404 before calling the backend) and the body:
+  `income`/`expense`, UUID category, positive string `amount` with at most two
+  decimals, `YYYY-MM-DD` date and a description trimmed to `null` or at most
+  255 characters. The amount is never parsed as a float. Backend
+  401/403/404/422/network/timeout responses map to distinct error codes.
+- `MovementsManager` alternates one create/edit form (first field focused on
+  edit, Cancel clears it), keeps native labelled selects for type/category,
+  and uses an inline two-step delete confirmation (no custom modal) with
+  `router.refresh()` after mutations. Local validation is UX only; the backend
+  remains authoritative and its 422 is shown as a generic movement error.
+- Filters (inclusive from/to date, category and type) run in the client over
+  the owner-scoped list because `GET /movements/` accepts no filters or
+  pagination. The UI distinguishes an owner with no movements from a filter
+  with no matches and offers "Clear filters".
+- `src/lib/api/browser.ts` centralizes the same-origin `fetch`/error-code
+  handling shared by the categories and movements Client Components.
+- `AppNav` also lists `/movements` with `aria-current="page"`.
+
 Later phases:
-- Movement screens (F4) on top of these primitives.
+- Dashboard and summaries (F5) on top of the backend `/movements/summary`.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 

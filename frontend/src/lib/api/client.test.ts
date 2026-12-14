@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   createCategory,
+  createMovement,
   deleteCategory,
+  deleteMovement,
   getCurrentUser,
+  listMovements,
   login,
   updateCategory,
+  updateMovement,
 } from "./client";
 
 const profile = {
@@ -107,6 +111,52 @@ describe("API client", () => {
     expect(calls[1][1].body).toBe(JSON.stringify({ name: "Groceries" }));
     expect(calls[2][0]).toBe("http://api.test/categories/c1");
     expect(calls[2][1].method).toBe("DELETE");
+    for (const [, init] of calls) {
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        "Bearer token",
+      );
+    }
+  });
+
+  it("calls movement routes with exact decimal strings", async () => {
+    const movement = {
+      id: "m1",
+      type: "income",
+      category_id: "11111111-1111-1111-1111-111111111111",
+      description: null,
+      amount: "12.50",
+      currency: "COP",
+      occurred_at: "2026-12-14",
+      created_at: "2026-12-14T10:00:00Z",
+    };
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(Response.json({ status: 200, body: movement })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const input = {
+      type: "income" as const,
+      category_id: "11111111-1111-1111-1111-111111111111",
+      amount: "12.50",
+      occurred_at: "2026-12-14",
+      description: null,
+    };
+    await listMovements("token");
+    await createMovement("token", input);
+    await updateMovement("token", "m1", input);
+    await deleteMovement("token", "m1");
+
+    const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
+    expect(calls[0][0]).toBe("http://api.test/movements/");
+    expect(calls[0][1].method).toBe("GET");
+    expect(calls[1][0]).toBe("http://api.test/movements/");
+    expect(calls[1][1].method).toBe("POST");
+    expect(calls[1][1].body).toBe(JSON.stringify(input));
+    expect(JSON.parse(calls[1][1].body as string).amount).toBe("12.50");
+    expect(calls[2][0]).toBe("http://api.test/movements/m1");
+    expect(calls[2][1].method).toBe("PATCH");
+    expect(calls[3][0]).toBe("http://api.test/movements/m1");
+    expect(calls[3][1].method).toBe("DELETE");
     for (const [, init] of calls) {
       expect((init.headers as Record<string, string>).Authorization).toBe(
         "Bearer token",

@@ -34,6 +34,9 @@ describe("AppNav", () => {
     expect(
       screen.getByRole("link", { name: "Categories" }),
     ).not.toHaveAttribute("aria-current");
+    expect(
+      screen.getByRole("link", { name: "Movements" }),
+    ).not.toHaveAttribute("aria-current");
   });
 
   it("marks the categories route with aria-current", () => {
@@ -45,6 +48,19 @@ describe("AppNav", () => {
       "page",
     );
     expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("marks the movements route with aria-current", () => {
+    navigation.pathname = "/movements";
+    render(<AppNav />);
+
+    expect(screen.getByRole("link", { name: "Movements" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Categories" })).not.toHaveAttribute(
       "aria-current",
     );
   });

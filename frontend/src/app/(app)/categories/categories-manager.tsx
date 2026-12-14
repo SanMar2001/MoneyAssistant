@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
+import { callApi, type ApiResult } from "@/lib/api/browser";
 import type { Category } from "@/lib/api/types";
 
 const MAX_NAME_LENGTH = 100;
@@ -15,6 +16,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   category_in_use:
     "This category has movements and cannot be deleted. Remove or move its movements first.",
   invalid_name: "Enter a name of 1–100 characters.",
+  network: "Could not reach the server. Check your connection and try again.",
   forbidden: "You do not have permission to change categories (403).",
   forbidden_origin:
     "This request was blocked for security reasons. Reload the page and try again.",
@@ -23,41 +25,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   upstream_unavailable: "The server is unavailable. Try again shortly.",
 };
 
-type ApiResult = { ok: true } | { ok: false; status: number; message: string };
-
-async function callApi(url: string, method: string, body?: unknown): Promise<ApiResult> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    return {
-      ok: false,
-      status: 0,
-      message: "Could not reach the server. Check your connection and try again.",
-    };
-  }
-
-  if (response.ok) {
-    return { ok: true };
-  }
-
-  let code = "";
-  try {
-    const payload = (await response.json()) as { error?: unknown };
-    code = typeof payload.error === "string" ? payload.error : "";
-  } catch {
-    code = "";
-  }
-
-  return {
-    ok: false,
-    status: response.status,
-    message: ERROR_MESSAGES[code] ?? "Could not save the change. Try again.",
-  };
+function messageFor(result: Extract<ApiResult, { ok: false }>): string {
+  return ERROR_MESSAGES[result.code] ?? "Could not save the change. Try again.";
 }
 
 function nameError(value: string): string | null {
@@ -116,7 +85,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setNewError(result.message);
+      setNewError(messageFor(result));
       return;
     }
     setNewName("");
@@ -157,7 +126,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setEditError(result.message);
+      setEditError(messageFor(result));
       return;
     }
     setEditingId(null);
@@ -179,7 +148,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setDeleteError(result.message);
+      setDeleteError(messageFor(result));
       return;
     }
     setConfirmingId(null);

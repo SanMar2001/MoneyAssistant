@@ -6,14 +6,14 @@ These instructions apply repository-wide. Read the nearest scoped `AGENTS.md` be
 
 - Inspect the code and configuration before changing or documenting behavior.
 - Distinguish **implemented**, **planned**, and **proposed**. Do not present roadmap items as working features.
-- `frontend/` is a Next.js App Router + TypeScript app (F0–F3; see `docs/decisions/0003-frontend-stack.md`). BFF auth/token storage (ADR-0004), the shell and base design system (ADR-0005) and the categories UI are implemented; client-state approach and the movements/dashboard UI remain undecided.
+- `frontend/` is a Next.js App Router + TypeScript app (F0–F4; see `docs/decisions/0003-frontend-stack.md`). BFF auth/token storage (ADR-0004), the shell and base design system (ADR-0005), the categories UI and the movements UI are implemented; client-state approach and the dashboard UI remain undecided.
 - Local Ollama/Qwen inference has been discussed but is not implemented in the tracked code.
-- Before expanding financial features, review the missing ownership/tenant scope in Category and Movement.
+- Category and Movement are owner-scoped in the backend; preserve that ownership filter in every read/write.
 
 ## Repository boundaries
 
 - `backend/`: Python API, persistence, authentication, migrations, and domain services. Follow `backend/AGENTS.md`.
-- `frontend/`: Next.js App Router + TypeScript app (BFF auth, shell/design primitives, categories UI). Follow `frontend/AGENTS.md`; confirm undecided product/security choices (client state, movements/dashboard UI) before implementing them.
+- `frontend/`: Next.js App Router + TypeScript app (BFF auth, shell/design primitives, categories and movements UI). Follow `frontend/AGENTS.md`; confirm undecided product/security choices (client state, dashboard UI) before implementing them.
 - `docs/architecture.md`: record current architecture and accepted decisions; label proposals clearly.
 
 ## General engineering rules
@@ -27,7 +27,7 @@ These instructions apply repository-wide. Read the nearest scoped `AGENTS.md` be
 7. Keep HTTP concerns in API/router code, business rules in services/domain code, persistence in models/repositories as the project evolves, and configuration in `core`.
 8. Do not let an LLM generate or execute arbitrary SQL. AI actions must call explicitly exposed, validated backend tools/services.
 9. Financial data must be scoped to the authenticated owner. Do not implement cross-user reads/writes or global listing endpoints for private data.
-10. Avoid floats for money in future domain/API design; prefer a deliberate decimal/fixed-precision representation and document currency/rounding rules. Existing `Movement.amount` is currently a float and should not be silently changed without a migration plan.
+10. Avoid floats for money in domain/API design; keep the deliberate decimal/fixed-precision representation and document currency/rounding rules. `Movement.amount` is `NUMERIC(14,2)`/`Decimal` and is serialized as an exact string.
 11. Add or update tests for behavior changes, especially authentication, authorization, ownership, amounts, and migration behavior.
 12. Update README/architecture docs if setup, routes, data model, dependencies, or architecture change.
 

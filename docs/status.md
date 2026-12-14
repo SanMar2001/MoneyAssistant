@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF), F2 (shell + sistema de diseño) y F3 (categorías UI) implementadas y commiteadas; suite backend en verde (95 tests) y frontend lint/test/build en verde (62 tests). B5/B6/B7 siguen pendientes de ADR.
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF), F2 (shell + sistema de diseño), F3 (categorías UI) y F4 (movimientos UI) implementadas y commiteadas; suite backend en verde (95 tests) y frontend lint/test/build en verde (102 tests). F4 no tiene aún validación E2E manual contra el backend real. B5/B6/B7 siguen pendientes de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -60,6 +60,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | FE-03 | ✅ | Cliente API server-only tipado, login/logout BFF con cookie `httpOnly`, ruta privada con perfil, `proxy.ts` y 401/403 distintos (F1, ADR-0004). Evidencia: `frontend/src/lib/`, `frontend/src/app/api/session/`, `frontend/src/proxy.ts`. |
 | FE-04 | ✅ | Shell privado accesible (skip link, `header`/`nav`/`main`, `aria-current`) y sistema de diseño base propio sobre Tailwind: `Page`, `Button`, `TextField` y estados `Loading`/`Empty`/`Error` (F2, ADR-0005). Evidencia: `frontend/src/components/`, `frontend/src/app/(app)/`. |
 | FE-05 | ✅ | Categorías (F3): `/categories` server-rendered con listar/crear/renombrar/borrar vía Route Handlers same-origin, validación de UX (trim, 1–100), confirmación de borrado en dos pasos y errores 401/403/404/409 duplicado/409 en uso/422/red distintos. Evidencia: `frontend/src/app/(app)/categories/`, `frontend/src/app/api/categories/`, `frontend/src/lib/api/`. Verificado E2E contra backend real el 2026-12-14. |
+| FE-06 | ✅ | Movimientos (F4): `/movements` server-rendered con listar/crear/editar/borrar lógico vía Route Handlers same-origin, formulario validado (tipo, categoría, monto decimal string, fecha, descripción), confirmación de borrado en dos pasos, filtros de cliente (fecha inclusive, categoría, tipo) y estados de carga/vacío/sin resultados/error. Evidencia: `frontend/src/app/(app)/movements/`, `frontend/src/app/api/movements/`, `frontend/src/lib/api/`. Sin validación E2E manual todavía. |
 | AI-00 | ⛔ | Sin integración de Ollama/LLM ni orquestación de tools. |
 
 ## 2. Defectos e incongruencias
@@ -127,6 +128,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | FE-03 | ✅ | Cliente API tipado, manejo de 401/403 y estados de carga/error/vacío. Implementado en F1: cliente server-only, `POST`/`DELETE /api/session`, `/login`, ruta privada `/`, `proxy.ts` y error 403 explícito. |
 | FE-04 | ✅ | Shell y sistema de diseño (F2, ADR-0005): layout `(app)` con navegación y logout, primitivas `Page`/`Button`/`TextField`, estados `Loading`/`Empty`/`Error`, `loading.tsx` de ruta, foco visible y responsive base. `/login` queda fuera del shell. |
 | FE-05 | ✅ | Categorías (F3): `/categories` con listar/crear/renombrar/borrar contra el contrato real, validación local 1–100, confirmación de borrado, `router.refresh()` tras mutar y errores del backend diferenciados (409 duplicado vs 409 en uso, 401, 403, 404, 422, timeout/red). Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
+| FE-06 | ✅ | Movimientos (F4): `/movements` con alta/edición/borrado lógico contra el contrato real, monto como string decimal exacto (máximo 2 decimales, sin `parseFloat`), fecha `YYYY-MM-DD`, descripción ≤255 y selección de categoría; confirmación de borrado; `router.refresh()` tras mutar y errores 401/403/404/422/timeout/red. Filtros de fecha inclusivos, categoría y tipo aplicados en el cliente porque `GET /movements/` no acepta filtros ni paginación; se distingue "sin movimientos" de "sin resultados". Cubierta por tests RTL y de Route Handlers. |
 
 ### 3.5 IA
 
@@ -173,6 +175,10 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 F3: tests de Route Handlers cubren `Origin` ausente/ajeno, cuerpo inválido, id malformado, falta de cookie de sesión, éxito de alta/edición/borrado y traducción de 401/404/409/red; la respuesta nunca contiene el token.
 - [x] 🔎 F3 manual E2E contra backend real en Chrome headless (2026-12-14): login, `/categories` con `aria-current`, crear, 409 por nombre duplicado, renombrar (campo de edición enfocado), confirmar y borrar, 401 forzado con cookie falsa → `/api/session/expired` → `/login` y cookie borrada; Tab con outline de 2px; 375px sin overflow; el usuario de prueba quedó sin categorías de prueba.
 - [ ] 🔎 F3: 409 "categoría en uso" contra backend real (requiere un movimiento asociado; hoy cubierto por tests de handler y RTL, no por E2E).
+- [x] 🔎 F4: `frontend/`: `npm run lint`, `npm test` (102 tests) y `npm run build` en verde; el build expone `/movements`, `POST /api/movements` y `PATCH`/`DELETE /api/movements/[id]` como rutas dinámicas (2026-12-14).
+- [x] 🔎 F4: tests RTL cubren validación local de monto (vacío, cero, negativo, más de 2 decimales, formato inválido), fecha y descripción larga; alta con monto string exacto; edición con foco en el primer campo; cancelar; confirmación/cancelación y ejecución del borrado; filtros por fecha inclusiva, categoría y tipo; distinción entre lista vacía y filtro sin resultados con "Clear filters"; estado sin categorías con enlace a `/categories`; y errores 401/403/404/422/red.
+- [x] 🔎 F4: tests de Route Handlers cubren `Origin` ausente/ajeno, cuerpo inválido (tipo, UUID de categoría, monto número/cero/negativo/3 decimales, fecha, descripción), id de ruta malformado, falta de cookie, éxito con string exacto y traducción de 401/403/404/422/red/timeout; la respuesta nunca contiene el token.
+- [ ] 🔎 F4 manual E2E contra backend real (crear/editar/borrar con confirmación, filtros, 422, 401 forzado, foco y 375px). No ejecutado: requiere crear una categoría de prueba y movimientos; por la FK `RESTRICT` esos datos impiden borrar la categoría y no se generaron sin confirmación. La UI de filtros es de cliente porque `GET /movements/` no acepta filtros ni paginación.
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
 ## 5. Incongruencias documentación ↔ código
@@ -191,6 +197,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Tests | B1: fixtures de BD aislada y suite base | Coincide: `tests/conftest.py` + suite B1 sobre PostgreSQL de test |
 | Frontend | F1: login/logout BFF, token en cookie `httpOnly`, cliente API server-only | Coincide: `/login`, `/api/session`, ruta privada y `proxy.ts`; el token no viaja al navegador |
 | Categorías (UI) | F3: CRUD, validación de UX y errores del backend explícitos; 401/403 distintos de "vacío" | Coincide: `/categories` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin` e inyectan el Bearer; 409 se traduce a `duplicate_name` (alta/edición) o `category_in_use` (borrado) |
+| Movimientos (UI) | F4: CRUD, validación de UX, monto decimal exacto y filtros; 401/403 distintos de "vacío" | Coincide: `/movements` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin`, cuerpo e id e inyectan el Bearer; el monto se valida y envía como string; los filtros son de cliente porque `GET /movements/` no acepta filtros ni paginación |
 | IA/Ollama | No integrado | Coincide: sin código |
 
 ## 6. Decisiones abiertas
@@ -207,10 +214,10 @@ Registrar como ADR cuando se decidan:
 ## 7. Orden sugerido de trabajo
 
 1. **Cerrar agujeros de seguridad** (SEC-01…SEC-06, DOM-01, OPS-03) — ✅ B0 completado.
-2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 mantiene pendientes los totales/agregaciones de B4.
+2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 cubre precisión de dinero y agregaciones (B4).
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
-5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005) y F3 ✅ (categorías UI, verificada E2E); F4 (movimientos UI) es la siguiente fase.
+5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005), F3 ✅ (categorías UI, verificada E2E) y F4 ✅ (movimientos UI, tests/lint/build en verde; E2E manual pendiente); F5 (dashboard y resúmenes) es la siguiente fase.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 
