@@ -58,7 +58,8 @@ satisfy F0.
   ADR; unused boilerplate assets/styles are removed.
 - F0 ships only a minimal accessible home page: no login, API client,
   financial data, or state management.
-- F1 must add a separate ADR for auth/token storage before any credential
+- F1 must follow the auth/token storage decision recorded in
+  [ADR-0004](0004-frontend-auth-and-token-storage.md) before any credential
   handling code is written.
 - CI/local must run `npm run lint`, `npm test`, and `npm run build`.
 

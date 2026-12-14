@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes) y F0 (frontend) implementadas y commiteadas; suite backend en verde (95 tests). No queda fase de dominio sin decisión previa: lo siguiente (B5/B6/B7, F1) requiere ADR.
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes) y F0 (frontend) implementadas y commiteadas; suite backend en verde (95 tests). FE-02 aceptada (ADR-0004): F1 queda desbloqueada. B5/B6/B7 siguen pendientes de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -120,7 +120,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | ID | Estado | Tarea |
 |---|---|---|
 | FE-01 | ✅ | Stack elegido y registrado en ADR-0003; scaffold Next.js App Router + TypeScript. |
-| FE-02 | ⛔ | Estrategia de autenticación/token en navegador (XSS/CSRF); diferida al ADR de F1. |
+| FE-02 | ✅ | Estrategia de auth/token decidida en ADR-0004: BFF con cookie `httpOnly` de sesión (1A), `SameSite=Lax` + chequeo de `Origin` (2B), logout borrando cookie con JWT stateless (3A). Pendiente de implementar en F1. |
 | FE-03 | ⛔ | Cliente API tipado, manejo de 401/403 y estados de carga/error/vacío. |
 
 ### 3.5 IA
@@ -178,7 +178,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 
 Registrar como ADR cuando se decidan:
 
-- [x] Framework/tooling de frontend (ADR-0003); estrategia de auth en navegador pendiente (FE-02).
+- [x] Framework/tooling de frontend (ADR-0003) y estrategia de auth en navegador (ADR-0004, FE-02).
 - [ ] Modelo de cuentas (efectivo/banco/crédito), transferencias vs ingreso/gasto.
 - [ ] Presupuestos y transacciones recurrentes.
 - [ ] Multimoneda y reglas de conversión (hoy solo `COP`).
@@ -191,7 +191,7 @@ Registrar como ADR cuando se decidan:
 2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 mantiene pendientes los totales/agregaciones de B4.
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
-5. **Frontend**: F0 ✅; F1 (cliente API + auth) ya puede avanzar contra contratos B0, previa decisión FE-02.
+5. **Frontend**: F0 ✅ y FE-02 ✅ (ADR-0004); F1 (cliente API + auth BFF) es la siguiente fase desbloqueada.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 

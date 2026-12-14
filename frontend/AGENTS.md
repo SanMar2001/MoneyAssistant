@@ -15,8 +15,12 @@ libraries, or state/data-fetching libraries.
 - No component library, state library, or E2E framework yet; add one only when a
   real requirement appears.
 - Data fetching: native `fetch` / Server Components until a need says otherwise.
-- Authentication/token storage is still undecided; see FE-02 and the future F1
-  ADR. Do not add credential handling before that decision.
+- Authentication/token storage is decided in
+  [ADR-0004](../docs/decisions/0004-frontend-auth-and-token-storage.md): the
+  browser talks only to Next.js, and the backend access token lives in an
+  `httpOnly`, `SameSite=Lax` session cookie set by a Route Handler. Do not add
+  `localStorage` tokens, client-side token access, or direct browser→FastAPI
+  authenticated calls.
 
 ## Commands
 
@@ -47,7 +51,10 @@ executing them.
 
 ## API integration
 
-- Centralize API base URL and request/error handling.
+- Centralize API base URL and request/error handling in a server-only client.
+  Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
+- Mutating/bloated requests from Client Components go through same-origin Route
+  Handlers; every state-changing handler validates `Origin` (ADR-0004).
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.

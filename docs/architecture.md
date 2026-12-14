@@ -281,11 +281,18 @@ is recorded in [ADR-0003](decisions/0003-frontend-stack.md):
 - The home page is an "early development" placeholder; no login, API client, or
   financial data.
 
+Auth/token storage is decided in [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md):
+the browser talks only to Next.js, the FastAPI access token is kept in an
+`httpOnly`, `SameSite=Lax` session cookie set by a same-origin Route Handler, and
+all backend calls carry the Bearer token from a server-only client. `proxy.ts`
+redirects unauthenticated app routes for UX only; the backend remains the
+authorization authority. No token in `localStorage`, no direct browser→FastAPI
+authenticated calls. F1 implements this; it is not built yet.
+
 Still undecided / later phases:
-- Auth and browser token storage (FE-02) — must consider XSS/CSRF; record in an
-  F1 ADR before any credential handling.
 - Typed API client, 401/403 handling, loading/empty/error states (F1/F2).
 - State management and component/design system (add only on real need).
+- Refresh tokens/revocation and CSRF double-submit (future ADR).
 
 Frontend route guards are UX only; backend authorization is mandatory. Never
 place JWT secrets, DB credentials, or model-provider secrets in the client bundle.
@@ -311,11 +318,12 @@ ADRs live under `docs/decisions/`. Recorded:
 
 - [ADR-0001](decisions/0001-movement-ownership-and-categories.md): movement ownership, category semantics, user deletion.
 - [ADR-0002](decisions/0002-money-dates-and-audit.md): money precision/currency, event dates, movement audit/soft-delete.
-- [ADR-0003](decisions/0003-frontend-stack.md): frontend stack (Next.js App Router + TypeScript) and minimal tooling; auth/token storage deferred to F1.
+- [ADR-0003](decisions/0003-frontend-stack.md): frontend stack (Next.js App Router + TypeScript) and minimal tooling.
+- [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md): frontend auth via BFF, `httpOnly` session cookie, origin-checked mutations, stateless logout (FE-02).
 
 Still to record when decided:
 
-- Frontend auth/token storage (FE-02) and API client conventions.
+- Frontend API client conventions (FE-03).
 - Accounts/transfers and budgets/recurring model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.
