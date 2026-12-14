@@ -1,0 +1,36 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import AppLayout from "./layout";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
+afterEach(cleanup);
+
+describe("AppLayout", () => {
+  it("provides a banner, navigation, skip link and main content target", () => {
+    render(
+      <AppLayout>
+        <main id="main-content">Page body</main>
+      </AppLayout>,
+    );
+
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Main" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Skip to content" }),
+    ).toHaveAttribute("href", "#main-content");
+    expect(
+      screen.getByRole("link", { name: "MoneyAssistant" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("Page body");
+  });
+});

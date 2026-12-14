@@ -1,20 +1,18 @@
 import { redirect } from "next/navigation";
 
+import { Page } from "@/components/page";
+import { ErrorState } from "@/components/states";
 import { ApiError, getCurrentUser } from "@/lib/api/client";
 import type { UserProfile } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
 
-import { LogoutButton } from "./logout-button";
-
 function LoadError({ error }: { error: ApiError }) {
   if (error.kind === "forbidden") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-4 px-6 py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">Access denied</h1>
-        <p className="text-zinc-600 dark:text-zinc-400">
-          You do not have permission to view this page (403).
-        </p>
-      </main>
+      <Page
+        description="You do not have permission to view this page (403)."
+        title="Access denied"
+      />
     );
   }
 
@@ -26,12 +24,9 @@ function LoadError({ error }: { error: ApiError }) {
         : "Could not load your profile. Try again later.";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-4 px-6 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">MoneyAssistant</h1>
-      <p className="text-zinc-600 dark:text-zinc-400" role="alert">
-        {message}
-      </p>
-    </main>
+    <Page title="MoneyAssistant">
+      <ErrorState description={message} title="Could not load your profile" />
+    </Page>
   );
 }
 
@@ -55,14 +50,10 @@ export default async function Home() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-6 px-6 py-12">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight">MoneyAssistant</h1>
-        <p className="text-zinc-600 dark:text-zinc-400">
-          Signed in as {user.full_name ?? user.email}.
-        </p>
-      </div>
-
+    <Page
+      description={`Signed in as ${user.full_name ?? user.email}.`}
+      title="MoneyAssistant"
+    >
       <dl className="grid grid-cols-1 gap-2 rounded border border-zinc-200 p-4 text-sm dark:border-zinc-800">
         <div className="flex justify-between gap-4">
           <dt className="text-zinc-500">Email</dt>
@@ -77,8 +68,6 @@ export default async function Home() {
           <dd className="capitalize">{user.role}</dd>
         </div>
       </dl>
-
-      <LogoutButton />
-    </main>
+    </Page>
   );
 }

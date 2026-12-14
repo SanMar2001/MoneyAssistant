@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "./button";
+
 export function LogoutButton() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -30,14 +32,14 @@ export function LogoutButton() {
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <button
-        className="rounded border border-zinc-300 px-4 py-2 font-medium hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
+      <Button
         disabled={pending}
         onClick={handleLogout}
         type="button"
+        variant="secondary"
       >
         {pending ? "Signing out…" : "Sign out"}
-      </button>
+      </Button>
       {error ? (
         <p className="text-sm text-red-600 dark:text-red-400" role="alert">
           {error}

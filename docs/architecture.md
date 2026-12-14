@@ -17,7 +17,7 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
-    UI["Next.js scaffold<br/>frontend/ (F0, no features)"]
+    UI["Next.js app<br/>frontend/ (F0–F2: shell + auth)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
     Auth["Auth, user, category, movement routers"]
     Services["User, category & movement services"]
@@ -38,7 +38,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    UI["Web frontend<br/>Next.js App Router (scaffold)"]
+    UI["Web frontend<br/>Next.js App Router (shell + auth)"]
     API["FastAPI REST API"]
     AuthZ["Authentication + owner authorization"]
     Domain["Financial domain services"]
@@ -66,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # Next.js App Router + TS scaffold (F0); no features yet
+├── frontend/                 # Next.js App Router + TS app (F0–F2)
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -305,9 +305,23 @@ and is implemented in F1:
 - No token in `localStorage`/`sessionStorage`, response bodies, or client
   bundles; no direct browser→FastAPI authenticated calls.
 
+F2 adds the app shell and the base design system (ADR-0005):
+
+- `src/app/(app)/layout.tsx` wraps the private route group with a skip link,
+  `<header>`, labelled `<nav>` (`aria-current="page"`) and the logout action.
+  `/login` stays outside the shell. `src/app/(app)/loading.tsx` uses the shared
+  loading state.
+- `src/components/` holds the primitives `Page` (one `<h1>` + `<main
+  id="main-content">`), `Button` (`primary`/`secondary`, defaults to
+  `type="button"`), `TextField` (label/hint/error wiring), and
+  `LoadingState`/`EmptyState`/`ErrorState` live regions. The login form reuses
+  `TextField` and `Button`.
+- Tailwind defaults only; no component library, token layer or theme toggle.
+  `EmptyState` is not yet used by a screen and will be consumed by F3/F4.
+
 Later phases:
-- Loading/empty states and reusable UI components (F2+).
-- State management and component/design system (add only on real need).
+- Categories and movements screens (F3/F4) on top of these primitives.
+- State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
 Frontend route guards are UX only; backend authorization is mandatory. Never
@@ -337,6 +351,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0002](decisions/0002-money-dates-and-audit.md): money precision/currency, event dates, movement audit/soft-delete.
 - [ADR-0003](decisions/0003-frontend-stack.md): frontend stack (Next.js App Router + TypeScript) and minimal tooling.
 - [ADR-0004](decisions/0004-frontend-auth-and-token-storage.md): frontend auth via BFF, `httpOnly` session cookie, origin-checked mutations, stateless logout (FE-02).
+- [ADR-0005](decisions/0005-frontend-ui-primitives.md): local UI primitives on Tailwind defaults, app shell and reusable states (FE-04).
 
 Still to record when decided:
 

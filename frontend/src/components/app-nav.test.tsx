@@ -1,0 +1,35 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { AppNav } from "./app-nav";
+
+const navigation = vi.hoisted(() => ({ pathname: "/" }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+}));
+
+afterEach(cleanup);
+
+describe("AppNav", () => {
+  it("marks the current route with aria-current", () => {
+    navigation.pathname = "/";
+    render(<AppNav />);
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("does not mark other routes as current", () => {
+    navigation.pathname = "/login";
+    render(<AppNav />);
+
+    expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+});

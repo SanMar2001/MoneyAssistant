@@ -53,10 +53,19 @@ executing them.
 
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
-- Current F1 layout: `src/lib/api/client.ts` (typed backend calls),
+- Current layout: `src/lib/api/client.ts` (typed backend calls),
   `src/lib/auth/` (session cookie + `Origin` check), `src/app/api/session/`
-  (login/logout Route Handlers), `src/app/login/` (form), `src/app/page.tsx`
-  (private profile page) and `src/proxy.ts` (UX redirect only).
+  (login/logout Route Handlers), `src/app/(app)/` (private route group: shell
+  layout, profile page, route `loading.tsx`), `src/app/login/` (form, outside
+  the shell), `src/components/` (design-system primitives) and `src/proxy.ts`
+  (UX redirect only).
+- Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
+  `Page`, `Button`, `TextField`, `LoadingState`, `EmptyState`, `ErrorState`,
+  `AppNav` and `LogoutButton`. Reuse them instead of forking per-screen
+  button/field styles. `Page` owns the page `<main id="main-content">` and its
+  single `<h1>`; keep one `h1` per page and visible `focus-visible` styles.
+  No component library, token layer or theme toggle (Tailwind defaults,
+  media-based `dark:`).
 - Mutating/bloated requests from Client Components go through same-origin Route
   Handlers; every state-changing handler validates `Origin` (ADR-0004).
 - Define typed request/response contracts and keep them synchronized with backend schemas.
@@ -66,5 +75,6 @@ executing them.
 
 ## Quality
 
-Add tests for important form validation, rendering states, and user flows. Keep
-this file updated as the implementation grows.
+Add tests for important form validation, rendering states, and user flows.
+Test roles, labels and state announcements with RTL; do not assert Tailwind
+classes. Keep this file updated as the implementation grows.

@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend) y F1 (cliente API + auth BFF) implementadas y commiteadas; suite backend en verde (95 tests) y frontend lint/test/build en verde. B5/B6/B7 siguen pendientes de ADR.
+**Última revisión:** 2026-12-14. B0 (backend), B1 (base de pruebas), B2 (categorías), B3 (movimientos), B4 (resúmenes), F0 (frontend), F1 (cliente API + auth BFF) y F2 (shell + sistema de diseño) implementadas y commiteadas; suite backend en verde (95 tests) y frontend lint/test/build en verde (29 tests). B5/B6/B7 siguen pendientes de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -58,6 +58,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | FE-00 | ✅ | Scaffold Next.js App Router + TypeScript, Tailwind, ESLint y Vitest/RTL; home mínima accesible (`frontend/`, ADR-0003). |
 | FE-01 | ✅ | Stack frontend decidido y registrado en [ADR-0003](decisions/0003-frontend-stack.md). |
 | FE-03 | ✅ | Cliente API server-only tipado, login/logout BFF con cookie `httpOnly`, ruta privada con perfil, `proxy.ts` y 401/403 distintos (F1, ADR-0004). Evidencia: `frontend/src/lib/`, `frontend/src/app/api/session/`, `frontend/src/proxy.ts`. |
+| FE-04 | ✅ | Shell privado accesible (skip link, `header`/`nav`/`main`, `aria-current`) y sistema de diseño base propio sobre Tailwind: `Page`, `Button`, `TextField` y estados `Loading`/`Empty`/`Error` (F2, ADR-0005). Evidencia: `frontend/src/components/`, `frontend/src/app/(app)/`. |
 | AI-00 | ⛔ | Sin integración de Ollama/LLM ni orquestación de tools. |
 
 ## 2. Defectos e incongruencias
@@ -123,6 +124,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | FE-01 | ✅ | Stack elegido y registrado en ADR-0003; scaffold Next.js App Router + TypeScript. |
 | FE-02 | ✅ | Estrategia de auth/token decidida en ADR-0004: BFF con cookie `httpOnly` de sesión (1A), `SameSite=Lax` + chequeo de `Origin` (2B), logout borrando cookie con JWT stateless (3A). Implementada en F1. |
 | FE-03 | ✅ | Cliente API tipado, manejo de 401/403 y estados de carga/error/vacío. Implementado en F1: cliente server-only, `POST`/`DELETE /api/session`, `/login`, ruta privada `/`, `proxy.ts` y error 403 explícito. |
+| FE-04 | ✅ | Shell y sistema de diseño (F2, ADR-0005): layout `(app)` con navegación y logout, primitivas `Page`/`Button`/`TextField`, estados `Loading`/`Empty`/`Error`, `loading.tsx` de ruta, foco visible y responsive base. `/login` queda fuera del shell. |
 
 ### 3.5 IA
 
@@ -160,6 +162,10 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 F1: `DELETE /api/session` borra la cookie; `/` sin cookie redirige a `/login` vía `proxy.ts`.
 - [x] 🔎 F1: 401 del backend en la ruta privada limpia la cookie (`/api/session/expired`) y vuelve a `/login`; 403 muestra error explícito, no un vacío.
 - [x] 🔎 F1 manual end-to-end contra backend real con credenciales válidas (login → perfil → logout) en navegador — verificado 2026-12-14 con un usuario de prueba local (login OK, perfil OK, logout OK).
+- [x] 🔎 F2: `/` (con cookie de sesión, backend caído → estado de error) y `/login` renderizan un solo `h1`, un `main` (`#main-content` en el shell), `header`, `nav` con `aria-label="Main"` y enlace skip-to-content; verificado en Chrome headless 2026-12-14.
+- [x] 🔎 F2: Tab recorre skip link → marca → navegación → logout, y cada elemento enfocado muestra outline sólido de 2px (Chrome headless, 2026-12-14).
+- [x] 🔎 F2: `/` y `/login` no tienen overflow horizontal a 375px de ancho; el formulario de login conserva sus labels asociados (Chrome headless, 2026-12-14).
+- [x] 🔎 F2: `frontend/`: `npm run lint`, `npm test` (29 tests) y `npm run build` en verde (2026-12-14).
 - [x] 🔎 ADR-0003 aceptado y el scaffold frontend arranca (`npm run dev` → 200).
 
 ## 5. Incongruencias documentación ↔ código
@@ -183,7 +189,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 
 Registrar como ADR cuando se decidan:
 
-- [x] Framework/tooling de frontend (ADR-0003) y estrategia de auth en navegador (ADR-0004, FE-02).
+- [x] Framework/tooling de frontend (ADR-0003), estrategia de auth en navegador (ADR-0004, FE-02) y sistema de diseño base (ADR-0005, FE-04).
 - [ ] Modelo de cuentas (efectivo/banco/crédito), transferencias vs ingreso/gasto.
 - [ ] Presupuestos y transacciones recurrentes.
 - [ ] Multimoneda y reglas de conversión (hoy solo `COP`).
@@ -196,7 +202,7 @@ Registrar como ADR cuando se decidan:
 2. **Tests base** (B1: TEST-01/02/05) sobre auth y autorización — ✅ B1 completado. TEST-03 cubre ownership de categorías y movimientos (B3); TEST-04 mantiene pendientes los totales/agregaciones de B4.
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
-5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004) y F1 ✅ (cliente API + auth BFF); F2 (shell y sistema de diseño) es la siguiente fase desbloqueada.
+5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF) y F2 ✅ (shell + sistema de diseño, ADR-0005); F3 (categorías UI) es la siguiente fase desbloqueada.
 6. **IA** (B7) cuando el dominio financiero esté estable.
 7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 
