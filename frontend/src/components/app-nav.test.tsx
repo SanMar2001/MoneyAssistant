@@ -31,5 +31,21 @@ describe("AppNav", () => {
     expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
       "aria-current",
     );
+    expect(
+      screen.getByRole("link", { name: "Categories" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks the categories route with aria-current", () => {
+    navigation.pathname = "/categories";
+    render(<AppNav />);
+
+    expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 });

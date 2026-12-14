@@ -1,6 +1,11 @@
 import "server-only";
 
-import type { ApiResponse, LoginResponse, UserProfile } from "./types";
+import type {
+  ApiResponse,
+  Category,
+  LoginResponse,
+  UserProfile,
+} from "./types";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -32,7 +37,7 @@ function apiBaseUrl(): string {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   token?: string;
 }
@@ -95,4 +100,45 @@ export async function getCurrentUser(token: string): Promise<UserProfile> {
     token,
   });
   return response.body;
+}
+
+export async function listCategories(token: string): Promise<Category[]> {
+  const response = await request<ApiResponse<Category[]>>("/categories/", {
+    token,
+  });
+  return response.body;
+}
+
+export async function createCategory(
+  token: string,
+  name: string,
+): Promise<Category> {
+  const response = await request<ApiResponse<Category>>("/categories/", {
+    method: "POST",
+    body: { name },
+    token,
+  });
+  return response.body;
+}
+
+export async function updateCategory(
+  token: string,
+  id: string,
+  name: string,
+): Promise<Category> {
+  const response = await request<ApiResponse<Category>>(
+    `/categories/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: { name }, token },
+  );
+  return response.body;
+}
+
+export async function deleteCategory(
+  token: string,
+  id: string,
+): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/categories/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
 }

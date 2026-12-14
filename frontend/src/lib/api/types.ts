@@ -14,6 +14,11 @@ export interface ApiResponse<T> {
   body: T;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+}
+
 export interface LoginResponse {
   access_token: string;
   token_type: string;

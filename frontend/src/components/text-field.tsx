@@ -38,7 +38,11 @@ export function TextField({
         </p>
       ) : null}
       {error ? (
-        <p className="text-sm text-red-600 dark:text-red-400" id={`${id}-error`}>
+        <p
+          className="text-sm text-red-600 dark:text-red-400"
+          id={`${id}-error`}
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

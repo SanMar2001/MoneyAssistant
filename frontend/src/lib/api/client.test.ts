@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, getCurrentUser, login } from "./client";
+import {
+  ApiError,
+  createCategory,
+  deleteCategory,
+  getCurrentUser,
+  login,
+  updateCategory,
+} from "./client";
 
 const profile = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -78,5 +85,32 @@ describe("API client", () => {
     const error = await getCurrentUser("token").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ kind: "http", status: 500 });
+  });
+
+  it("calls category routes with the documented methods and paths", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        Response.json({ status: 201, body: { id: "c1", name: "Food" } }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createCategory("token", "Food");
+    await updateCategory("token", "c1", "Groceries");
+    await deleteCategory("token", "c1");
+
+    const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
+    expect(calls[0][0]).toBe("http://api.test/categories/");
+    expect(calls[0][1].method).toBe("POST");
+    expect(calls[1][0]).toBe("http://api.test/categories/c1");
+    expect(calls[1][1].method).toBe("PATCH");
+    expect(calls[1][1].body).toBe(JSON.stringify({ name: "Groceries" }));
+    expect(calls[2][0]).toBe("http://api.test/categories/c1");
+    expect(calls[2][1].method).toBe("DELETE");
+    for (const [, init] of calls) {
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        "Bearer token",
+      );
+    }
   });
 });

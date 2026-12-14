@@ -17,7 +17,7 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
-    UI["Next.js app<br/>frontend/ (F0–F2: shell + auth)"]
+    UI["Next.js app<br/>frontend/ (F0–F3: shell + auth + categories)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
     Auth["Auth, user, category, movement routers"]
     Services["User, category & movement services"]
@@ -66,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # Next.js App Router + TS app (F0–F2)
+├── frontend/                 # Next.js App Router + TS app (F0–F3)
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -286,9 +286,9 @@ and is implemented in F1:
 
 - The browser talks only to Next.js; the backend URL is the server-only
   `API_BASE_URL` env var (`frontend/.env.example`).
-- `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`
-  and `/users/me`. It maps 401/403 to distinct typed errors and reports
-  timeout/network failures explicitly.
+- `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`,
+  `/users/me` and the `/categories` CRUD. It maps 401/403 to distinct typed
+  errors and reports timeout/network failures explicitly.
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
   `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
@@ -317,10 +317,32 @@ F2 adds the app shell and the base design system (ADR-0005):
   `LoadingState`/`EmptyState`/`ErrorState` live regions. The login form reuses
   `TextField` and `Button`.
 - Tailwind defaults only; no component library, token layer or theme toggle.
-  `EmptyState` is not yet used by a screen and will be consumed by F3/F4.
+  `EmptyState` is consumed by F3.
+
+F3 adds categories (2026-12-14):
+
+- `/categories` is a private Server Component: it reads the session cookie,
+  calls `GET /categories/` and redirects to `/login` without a cookie or to
+  `GET /api/session/expired` on a backend 401. A 403 and other failures render
+  `ErrorState`, never an empty list. The screen uses `EmptyState` when the
+  owner has no categories.
+- `src/lib/api/client.ts` implements `listCategories`, `createCategory`,
+  `updateCategory` and `deleteCategory` with the `ApiResponse<T>` envelope;
+  `RequestOptions.method` now also accepts `PATCH`/`DELETE` with the same
+  timeout, network and 401/403 mapping.
+- `POST /api/categories` and `PATCH`/`DELETE /api/categories/[id]` are
+  same-origin Route Handlers: they validate `Origin`, the session cookie and
+  the name (trim, 1–100) and inject the Bearer token server-side. A backend
+  409 maps to `duplicate_name` on create/update and `category_in_use` on
+  delete, so the two conflicts are never confused.
+- Client UX (`CategoriesManager`): local 1–100 validation before calling the
+  server, inline edit per row, inline two-step delete confirmation (no custom
+  modal), `role="alert"` errors and `router.refresh()` after every successful
+  mutation. No optimistic state; the UI only renders backend data.
+- `AppNav` lists `/categories` and marks it with `aria-current="page"`.
 
 Later phases:
-- Categories and movements screens (F3/F4) on top of these primitives.
+- Movement screens (F4) on top of these primitives.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 

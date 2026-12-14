@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Only routes that exist today; F3/F4 add their entries here.
-const links = [{ href: "/", label: "Profile" }] as const;
+// Only routes that exist today; F4 adds its entry here.
+const links = [
+  { href: "/", label: "Profile" },
+  { href: "/categories", label: "Categories" },
+] as const;
 
 export function AppNav() {
   const pathname = usePathname();

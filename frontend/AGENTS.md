@@ -53,10 +53,12 @@ executing them.
 
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
-- Current layout: `src/lib/api/client.ts` (typed backend calls),
-  `src/lib/auth/` (session cookie + `Origin` check), `src/app/api/session/`
-  (login/logout Route Handlers), `src/app/(app)/` (private route group: shell
-  layout, profile page, route `loading.tsx`), `src/app/login/` (form, outside
+- Current layout: `src/lib/api/client.ts` (typed backend calls, including
+  categories), `src/lib/auth/` (session cookie + `Origin` check),
+  `src/app/api/session/` (login/logout Route Handlers),
+  `src/app/api/categories/` (same-origin category mutations),
+  `src/app/(app)/` (private route group: shell layout, profile page,
+  `/categories` page, route `loading.tsx`), `src/app/login/` (form, outside
   the shell), `src/components/` (design-system primitives) and `src/proxy.ts`
   (UX redirect only).
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
@@ -68,6 +70,11 @@ executing them.
   media-based `dark:`).
 - Mutating/bloated requests from Client Components go through same-origin Route
   Handlers; every state-changing handler validates `Origin` (ADR-0004).
+- `/categories` (F3) keeps forms inline: local name validation (trim, 1–100)
+  before calling the server, inline two-step delete confirmation (no custom
+  modal), `role="alert"` errors, and `router.refresh()` after a successful
+  mutation. The server remains authoritative for validation, ownership and
+  the 409 duplicate/in-use distinction.
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.
