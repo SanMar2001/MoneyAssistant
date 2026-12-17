@@ -24,14 +24,22 @@ export async function POST(request: Request) {
     const account = await createAccount(token, name.trim());
     return Response.json({ account }, { status: 201 });
   } catch (error) {
-    if (error instanceof ApiError && error.kind === "unauthorized") {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
-    }
-    if (error instanceof ApiError && error.kind === "forbidden") {
-      return Response.json({ error: "forbidden" }, { status: 403 });
-    }
-    if (error instanceof ApiError && error.status === 409) {
-      return Response.json({ error: "duplicate_account" }, { status: 409 });
+    if (error instanceof ApiError) {
+      if (error.kind === "unauthorized") {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      if (error.kind === "forbidden") {
+        return Response.json({ error: "forbidden" }, { status: 403 });
+      }
+      if (error.kind === "timeout") {
+        return Response.json({ error: "upstream_timeout" }, { status: 504 });
+      }
+      if (error.kind === "network") {
+        return Response.json({ error: "upstream_unavailable" }, { status: 502 });
+      }
+      if (error.status === 409) {
+        return Response.json({ error: "duplicate_account" }, { status: 409 });
+      }
     }
     return Response.json({ error: "account_request_failed" }, { status: 502 });
   }

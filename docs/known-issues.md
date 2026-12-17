@@ -1,6 +1,6 @@
 # Known issues
 
-**Última revisión:** 2026-12-14.
+**Última revisión:** 2026-12-17.
 **Propósito:** registro de hallazgos conocidos que no bloquean la fase en curso, para no perderlos y poder convertirlos en issues de GitHub cuando el proyecto tenga más recorrido.
 
 ## Reglas
@@ -33,8 +33,8 @@
 | KI-FE-002 | major | Resuelto (2026-12-14) | `next dev` añadía bloques generados a `frontend/AGENTS.md` y ensuciaba el árbol de trabajo. | `frontend/next.config.ts` | `agentRules: false` + `experimental.agentUpgrade: false`; `next dev` retiró los bloques y el árbol queda limpio. |
 | KI-FE-003 | minor | Resuelto (2026-12-14) | `cacheComponents` y `partialPrefetching` activos sin necesidad en F0; pueden cambiar la semántica de datos/caching en F1. | `frontend/next.config.ts` | Desactivados en F1: ninguna ruta necesita prerender/caching parcial y la ruta privada lee `cookies()`. |
 | KI-FE-004 | minor | Resuelto (2026-12-14) | Smoke test superficial: solo valida el heading; no cubre copy ni ausencia de llamadas al backend. | `frontend/src/app/page.test.tsx` | Sustituido en F1 por tests de cliente API, cookie, route handlers (Origin/401) y formulario de login. |
-| KI-FE-005 | minor | Abierto | Sin workflow de CI; F0 se validó solo localmente. | — | Añadir CI (lint/test/build) con Node 20. |
-| KI-FE-006 | minor | Abierto | Stack muy reciente (Next 16.5, React 19.3, ESLint 10, Vitest 4, Tailwind 4): riesgo de cambios incompatibles. | `frontend/package.json` | Fijar/documentar versiones (`engines`, `.nvmrc`). |
+| KI-FE-005 | minor | Resuelto (2026-12-17) | Sin workflow de CI; F0 se validó solo localmente. | `.github/workflows/ci.yml` | Workflow CI frontend con Node 20: `npm ci`, lint, test y build. |
+| KI-FE-006 | minor | Resuelto (2026-12-17) | Stack muy reciente (Next 16.5, React 19.3, ESLint 10, Vitest 4, Tailwind 4): riesgo de cambios incompatibles. | `frontend/package.json`, `frontend/.nvmrc` | `engines.node >=20` y `.nvmrc` con Node 20. |
 
 ## Dominio y API
 

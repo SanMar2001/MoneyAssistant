@@ -51,5 +51,6 @@ selected month and previous month from `GET /movements/summary`; the page
 preserves COP decimal strings, month navigation, comparison, category totals,
 and distinct empty/error states. `npm run lint` and `npm run build` passed on
 2026-12-14. The project owner visually verified December/November data and
-month navigation against an isolated E2E database on 2026-12-14. No F5-specific
-automated tests have been added or run.
+month navigation against an isolated E2E database on 2026-12-14. F5-specific
+automated tests were added in `frontend/src/app/(app)/page.test.tsx` and passed
+with `npm test` (112 tests), `npm run lint` and `npm run build` on 2026-12-17.

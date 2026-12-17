@@ -402,8 +402,24 @@ F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-mont
   category totals. Money stays in decimal strings and is formatted without a
   float conversion. Empty and API error states remain explicit.
 
+F7 hardens the frontend (2026-12-17):
+
+- Baseline security headers are configured in `frontend/next.config.ts`:
+  Content-Security-Policy (`'self'` plus `'unsafe-inline'` for Next.js inline
+  bootstrap scripts; `'unsafe-eval'` only in development), `nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
+- `src/app/(app)/error.tsx` catches unexpected page errors with the shared
+  `ErrorState` and a retry action, logging the error; `src/app/not-found.tsx`
+  renders a consistent 404. Server pages keep explicit 401/403/network/timeout
+  handling, and `/api/accounts` maps upstream errors like the other handlers.
+- Accessibility audit is recorded in [a11y-audit.md](a11y-audit.md); the
+  Spanish dashboard marks its `<main lang="es">`.
+- Frontend CI (`.github/workflows/ci.yml`, Node 20) runs lint, tests and build;
+  `frontend/.nvmrc` and `engines.node` pin Node `>=20`.
+
 Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
+- Hardening (F7) implemented; baseline CSP keeps `'unsafe-inline'` until a per-request nonce strategy is added.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 

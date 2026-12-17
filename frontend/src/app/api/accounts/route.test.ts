@@ -54,4 +54,17 @@ describe("POST /api/accounts", () => {
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({ error: "duplicate_account" });
   });
+
+  it("maps upstream timeout and network failures consistently", async () => {
+    const { ApiError } = await import("@/lib/api/client");
+    api.createAccount.mockRejectedValueOnce(new ApiError("timeout", null, "timeout"));
+    const timeout = await POST(createRequest({ name: "Bank" }));
+    expect(timeout.status).toBe(504);
+    await expect(timeout.json()).resolves.toEqual({ error: "upstream_timeout" });
+
+    api.createAccount.mockRejectedValueOnce(new ApiError("network", null, "down"));
+    const network = await POST(createRequest({ name: "Bank" }));
+    expect(network.status).toBe(502);
+    await expect(network.json()).resolves.toEqual({ error: "upstream_unavailable" });
+  });
 });

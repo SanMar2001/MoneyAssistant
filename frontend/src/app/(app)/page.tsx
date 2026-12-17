@@ -203,6 +203,7 @@ export default async function Home({
   return (
     <Page
       description="Ingresos, gastos y balance del mes seleccionado."
+      lang="es"
       title="Resumen financiero"
     >
       <nav

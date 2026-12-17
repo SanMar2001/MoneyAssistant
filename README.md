@@ -222,14 +222,20 @@ loads the owner's categories server-side and mutates them through
 `Origin`/cookie/Bearer rules. Amounts stay exact decimal strings (at most two
 decimals in the UI) and are never parsed as floats; date/category/type filters
 run in the client because the backend list route has no filters or pagination.
-Frontend lint/test/build was last verified green with 102 tests, and the
+Frontend lint/test/build was last verified green with 123 tests, and the
 movements UI was verified end-to-end against a local backend in Chrome headless
 on 2026-12-14.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend lint/build pass; F5-specific automated tests
-have not been added or run.
+December 2026 movements. Frontend test/lint/build pass (123 tests, including
+F5-specific tests in `frontend/src/app/(app)/page.test.tsx`).
+
+F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline
+security headers/CSP in `frontend/next.config.ts`, app error boundary and 404
+page, critical-flow tests (proxy, server pages, error boundary) and a frontend
+CI workflow (`.github/workflows/ci.yml`, Node 20). The production bundle was
+checked to contain no `.env` secret values.
 
 ## Current API surface
 

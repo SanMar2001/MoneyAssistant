@@ -134,7 +134,7 @@ reads the token.
 - [x] Mutating Route Handlers require a same-origin `Origin` check.
 - [x] Backend remains the authorization authority; `proxy.ts` is UX only.
 - [x] `401` and `403` are handled distinctly.
-- [ ] CSP and full XSS hardening (deferred to F7).
+- [x] F7 (2026-12-17): baseline CSP and security headers in `next.config.ts`; strict nonce-based CSP remains a future improvement because Next.js inline bootstrap scripts still require `'unsafe-inline'`.
 - [ ] Refresh/revocation and CSRF double-submit token (deferred; new ADR).
 
 ## Implementation status

@@ -29,6 +29,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   forbidden_origin:
     "This request was blocked for security reasons. Reload the page and try again.",
   not_found: "That movement no longer exists. Reload the page.",
+  duplicate_account: "An account with that name already exists.",
   upstream_timeout: "The server took too long to respond. Try again.",
   upstream_unavailable: "The server is unavailable. Try again shortly.",
 };
@@ -231,9 +232,7 @@ export function MovementsManager({
     setSavingAccount(false);
     if (handleExpired(result)) return;
     if (!result.ok) {
-      setAccountError(result.code === "duplicate_account"
-        ? "An account with that name already exists."
-        : "Could not create the account. Try again.");
+      setAccountError(messageFor(result));
       return;
     }
     setNewAccountName("");

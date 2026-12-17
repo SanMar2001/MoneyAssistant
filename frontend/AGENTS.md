@@ -60,8 +60,10 @@ executing them.
   `src/app/api/accounts/`, `src/app/api/categories/` and `src/app/api/movements/` (same-origin
   mutations), `src/app/(app)/` (private route group: shell layout, monthly
   summary dashboard at `/`, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
-  (form, outside the shell), `src/components/` (design-system primitives) and
-  `src/proxy.ts` (UX redirect only).
+  (form, outside the shell), `src/components/` (design-system primitives),
+  `src/app/(app)/error.tsx`, `src/app/not-found.tsx` and `src/proxy.ts` (UX
+  redirect only). Security headers/CSP live in `next.config.ts`; CI runs
+  lint/test/build in `.github/workflows/ci.yml` with Node 20.
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
   `Page`, `Button`, `TextField`, `SelectField`, `LoadingState`, `EmptyState`,
   `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
