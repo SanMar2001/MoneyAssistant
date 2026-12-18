@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-17. B0–B5 y F0–F7 están implementadas. B5 quedó cerrada tras pasar la suite PostgreSQL/migración y la validación integrada en el portal local confirmada por el usuario. Backend: 101 tests y Ruff pasan. Frontend: 123 tests, lint y build pasan. La migración B5 está aplicada en la base local de desarrollo. B6/B7 siguen pendientes de ADR.
+**Última revisión:** 2026-12-18. B0–B5.1 y F0–F7 están implementadas. B5.1 quedó cerrada tras pasar la suite PostgreSQL/migración, la suite frontend y la verificación E2E en Chrome headless contra el backend real con una BD aislada/desechable migrada a `9b2e4d7a1c63`. Backend: 113 tests y Ruff en verde. Frontend: 173 tests, lint y build en verde (`/accounts`, historial, gestión de cuentas y transferencias en `/movements`). La migración B5 está aplicada en la base local de desarrollo; la BD E2E desechable de B5.1 se creó, migró y eliminó sin tocar la BD de desarrollo. ADR-0008 (saldos e historial de cuentas, transferencias entre cuentas propias) está aceptado e implementado. ADR-0009 (presupuestos mensuales por categoría y movimientos recurrentes mensuales) está aceptado el 2026-12-18; B6 sigue pendiente de implementación (backend/API y tests; UI en fase posterior). B7 sigue pendiente de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -64,6 +64,7 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | FE-06 | ✅ | Movimientos (F4): `/movements` server-rendered con listar/crear/editar/borrar lógico vía Route Handlers same-origin, formulario validado (tipo, categoría, monto decimal string, fecha, descripción), confirmación de borrado en dos pasos, filtros de cliente (fecha inclusive, categoría, tipo) y estados de carga/vacío/sin resultados/error. Evidencia: `frontend/src/app/(app)/movements/`, `frontend/src/app/api/movements/`, `frontend/src/lib/api/`. Verificado E2E contra backend real el 2026-12-14. |
 | FE-07 | ✅ | Dashboard mensual (F5, ADR-0006): `/` consulta el resumen del mes seleccionado y el anterior desde `GET /movements/summary`; presenta balance neto, ingresos, gastos y categorías, permite navegar por mes; mantiene auth/errores/empty state y formato COP exacto. Evidencia: `frontend/src/app/(app)/page.tsx`, `frontend/src/lib/api/client.ts`. Lint/build/tests pasan (6 tests en `page.test.tsx`); validación E2E visual confirmada por el usuario. |
 | FE-08 | ✅ | Endurecimiento (F7): auditoría a11y documentada (`docs/a11y-audit.md`) con `lang="es"` en el dashboard; frontera de error `(app)/error.tsx` y `not-found.tsx`; headers de seguridad y CSP base en `next.config.ts`; mapeo consistente de errores de cuenta; CI frontend (lint/test/build, Node 20); `.nvmrc`/`engines`; tests de flujos críticos (`proxy.test.ts`, `categories/page.test.tsx`, `movements/page.test.tsx`, `error.test.tsx`). Evidencia: `frontend/`, `.github/workflows/ci.yml`. |
+| FE-09 | ✅ | Cuentas y transferencias (B5.1, ADR-0008): `/accounts` lista cuentas con `opening_balance`/`balance` exactos, crea con saldo inicial opcional, renombra/edita saldo, borra con confirmación en dos pasos y muestra historial mensual desde `by_period`; `/movements` añade `Transferencia`/`transfer` con cuentas origen/destino distintas sin categoría, edita transferencias sin cambiar tipo y muestra `origen → destino`; Route Handlers `POST /api/accounts`, `PATCH`/`DELETE /api/accounts/[id]` y `parseMovementInput` con validación de UUIDs, Origin, 401/403/404/409/422/timeout/red y sin filtrar token. Tests RTL/Route Handlers y E2E en Chrome headless contra backend real el 2026-12-18. Evidencia: `frontend/src/app/(app)/accounts/`, `frontend/src/app/api/accounts/`, `frontend/src/lib/api/account-route.ts`, `frontend/src/app/(app)/movements/`. |
 | AI-00 | ⛔ | Sin integración de Ollama/LLM ni orquestación de tools. |
 
 ## 2. Defectos e incongruencias
@@ -133,11 +134,12 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | FE-05 | ✅ | Categorías (F3): `/categories` con listar/crear/renombrar/borrar contra el contrato real, validación local 1–100, confirmación de borrado, `router.refresh()` tras mutar y errores del backend diferenciados (409 duplicado vs 409 en uso, 401, 403, 404, 422, timeout/red). Cubierta por tests RTL y de Route Handlers y verificada E2E contra backend real el 2026-12-14. |
 | FE-06 | ✅ | Movimientos (F4/B5): `/movements` con alta/edición/borrado lógico y asociación owner-scoped de cuenta; sección para listar/crear cuentas, selector de cuenta en alta/edición y cuenta visible en cada movimiento. Mantiene monto decimal string exacto, fechas, categorías, filtros, confirmación de borrado y errores diferenciados. Tests RTL/Route Handlers pasan y el usuario confirmó en portal local crear y cambiar la cuenta asociada el 2026-12-14. |
 
-### 3.5 Cuentas (decisión aceptada; implementación pendiente)
+### 3.5 Cuentas (B5 y B5.1 cerradas)
 
 | ID | Estado | Tarea |
 |---|---|---|
 | BE-ACC-01 | ✅ | B5 cerrada: Efectivo para usuarios nuevos/existentes, cuentas adicionales, endpoints owner-scoped y movimiento asociado. Migración/backfill, ownership, suite backend y recorrido del portal confirmados. Sin saldos iniciales, balances por cuenta ni transferencias propias. |
+| BE-ACC-02 | ✅ | B5.1 (ADR-0008) cerrada: persistencia (migración `9b2e4d7a1c63`), `GET /accounts/` con `opening_balance` y `balance` derivado, `POST`/`PATCH`/`DELETE /accounts` con 404/409, `GET /accounts/{id}/balance-history` mensual derivado, transferencias entre cuentas propias validadas y excluidas explícitamente de resúmenes; UI `/accounts` con alta/edición/borrado/historial y opción Transferencia en `/movements` (FE-09). E2E en Chrome headless contra backend real con BD aislada/desechable el 2026-12-18. |
 
 ### 3.6 IA
 
@@ -166,6 +168,12 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 `amount` con más de 2 decimales se redondea `ROUND_HALF_UP` y persiste como `NUMERIC(14,2)`; montos ≤ 0 o fuera de rango → 422.
 - [x] 🔎 Movimientos soft-deleted no aparecen en listados ni en agregaciones; `GET`/`PATCH`/`DELETE` posteriores → 404 y la fila se conserva con `deleted_at`.
 - [x] 🔎 `GET /movements/summary` devuelve balance, total por categoría y por mes, scoped al actor, con dinero exacto como string y filtro de fechas inclusivo; soft-deleted excluidos; rango invertido → 422.
+- [x] 🔎 B5.1: `GET /accounts/` expone `opening_balance`/`balance` exactos derivados de movimientos activos; `PATCH` renombra/edita saldo inicial (404 ajeno/inexistente, 409 duplicado, 422 nulos/rango); `DELETE` 409 para Efectivo y cuentas con movimientos activos o soft-deleted; rutas owner-scoped (401 sin token).
+- [x] 🔎 B5.1: `GET /accounts/{id}/balance-history` agrupa por `YYYY-MM`, excluye soft-deleted, respeta `date_from`/`date_to` y devuelve 404 idéntico ajeno/inexistente.
+- [x] 🔎 B5.1: transferencias de una fila validan cuentas propias distintas y sin categoría; excluidas de `GET /movements/summary`; soft-delete revierte saldos; type no cambia hacia/desde transfer.
+- [x] 🔎 B5.1: `uv run ruff check .` y `uv run pytest -q` pasan (113 tests); migración `9b2e4d7a1c63` cubierta upgrade/downgrade/constraints.
+- [x] 🔎 B5.1 frontend: `npm run lint`, `npm test` (173 tests) y `npm run build` pasan; el build expone `/accounts`, `POST /api/accounts` y `PATCH`/`DELETE /api/accounts/[id]`; tests RTL/Route Handlers cubren cuentas, historial mensual, 409 por defecto/en uso, transferencias, validaciones locales, errores 401/403/404/409/422/red y exclusión de transferencias del dashboard (2026-12-17).
+- [x] 🔎 B5.1 E2E en Chrome headless contra backend real con BD aislada/desechable migrada a `9b2e4d7a1c63` (2026-12-18): login, `/accounts` (alta con saldo inicial, renombrado, edición de saldo, historial mensual, borrado cancelado/confirmado, 409 de cuenta por defecto y con movimientos), `/movements` (transferencia entre cuentas propias, edición sin cambiar tipo, listado origen → destino) y dashboard con totales sin alterar por transferencias. La BD desechable se creó, migró y eliminó; la BD local de desarrollo no se tocó.
 - [x] 🔎 No se puede borrar una categoría con movimientos activos ni soft-deleted (409; FK RESTRICT).
 - [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
 - [x] 🔎 `ruff check .` pasa sin errores.
@@ -211,6 +219,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Frontend | F1: login/logout BFF, token en cookie `httpOnly`, cliente API server-only | Coincide: `/login`, `/api/session`, ruta privada y `proxy.ts`; el token no viaja al navegador |
 | Categorías (UI) | F3: CRUD, validación de UX y errores del backend explícitos; 401/403 distintos de "vacío" | Coincide: `/categories` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin` e inyectan el Bearer; 409 se traduce a `duplicate_name` (alta/edición) o `category_in_use` (borrado) |
 | Movimientos (UI) | F4: CRUD, validación de UX, monto decimal exacto y filtros; 401/403 distintos de "vacío" | Coincide: `/movements` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin`, cuerpo e id e inyectan el Bearer; el monto se valida y envía como string; los filtros son de cliente porque `GET /movements/` no acepta filtros ni paginación |
+| Cuentas | ADR-0008: saldo inicial editable, saldo derivado, historial mensual, PATCH/DELETE y transferencias entre cuentas propias | Coincide en backend y frontend: `account_service`/`api/accounts.py` derivan saldos del ledger activo, `PATCH`/`DELETE` 404/409 y guardias de propiedad; `movement_service` valida transferencias y excluye `transfer` de `summary`; `/accounts` muestra/gestiona cuentas e historial mensual desde el backend y `/movements` ofrece la opción Transferencia; verificación E2E en verde el 2026-12-18 |
 | IA/Ollama | No integrado | Coincide: sin código |
 
 ## 6. Decisiones abiertas
@@ -219,8 +228,8 @@ Registrar como ADR cuando se decidan:
 
 - [x] Framework/tooling de frontend (ADR-0003), estrategia de auth en navegador (ADR-0004, FE-02) y sistema de diseño base (ADR-0005, FE-04).
 - [x] Alcance del dashboard y navegación mensual (ADR-0006); F5 implementada y validada visualmente.
-- [x] Cuentas básicas y clasificación de movimientos (ADR-0007); B5 cerrada. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias siguen sin definir.
-- [ ] Presupuestos y transacciones recurrentes.
+- [x] Cuentas básicas y clasificación de movimientos (ADR-0007); B5 cerrada. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias quedan decididos en ADR-0008; B5.1 implementada, verificada E2E y cerrada.
+- [x] Presupuestos y transacciones recurrentes (ADR-0009, aceptado el 2026-12-18): presupuestos mensuales explícitos por categoría con progreso derivado; plantillas recurrentes mensuales de income/expense con materialización explícita e idempotencia por `(plantilla, fecha programada)`. Implementación B6 pendiente.
 - [x] Moneda única COP según ADR-0002; multimoneda y reglas de conversión quedan aplazadas.
 - [ ] Ubicación de la orquestación IA, runtime y política de confirmación.
 - [ ] Respaldo/exportación de datos y límites de privacidad.
@@ -232,8 +241,10 @@ Registrar como ADR cuando se decidan:
 3. **Servicios y rutas financieras** (B2/B3: BE-DOM-03…09) con ownership y validaciones — ✅ B2 (categorías) y ✅ B3 (movimientos).
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
 5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005), F3 ✅ (categorías UI, verificada E2E), F4 ✅ (movimientos UI, verificada E2E) F5 ✅ implementada, verificada visualmente y con tests automatizados propios según ADR-0006, y F7 ✅ endurecimiento (a11y, errores, headers/CSP base, CI y tests de flujos críticos).
-6. **IA** (B7) cuando el dominio financiero esté estable.
-7. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
+6. **Saldos e historial de cuentas** (B5.1, ADR-0008) — ✅ B5.1 cerrada el 2026-12-18: backend, frontend y E2E con backend real y BD aislada/desechable verificados (saldo inicial, saldo derivado, historial mensual, `/accounts`, transferencias entre cuentas propias y exclusión de resúmenes).
+7. **Presupuestos y recurrentes** (B6, ADR-0009 aceptado el 2026-12-18): implementación pendiente (backend/API, migración y tests; UI posterior).
+8. **IA** (B7) cuando el dominio financiero esté estable.
+9. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 
 ## 8. Notas menores y deuda
 

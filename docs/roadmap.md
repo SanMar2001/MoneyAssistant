@@ -1,6 +1,6 @@
 # Roadmap por milestones
 
-**Última revisión:** 2026-12-14.
+**Última revisión:** 2026-12-18.
 **Relación con otros docs:** este archivo planifica el orden y las metas; [status.md](status.md) registra el estado real de cada ítem (IDs `BE-*`, `FE-*`, `AI-*`, `OPS-*`, `SEC-*`, `TEST-*`). Si cambia el plan, se actualiza aquí; si cambia el estado, se actualiza `status.md`.
 
 ## Prioridades
@@ -29,7 +29,8 @@ Basado en [architecture.md](architecture.md). El backend es la autoridad de auth
 | **B3 · Movimientos** | P1 | Registro de ingresos/gastos correcto | BE-DOM-04, 05, 07, 09 | CRUD scoped; `amount>0` con redondeo `ROUND_HALF_UP` y `NUMERIC(14,2)`; `occurred_at`/`currency` validados; categoría pertenece al usuario; soft-delete oculto en lecturas; tests de dinero y ownership | B2 |
 | **B4 · Resúmenes** | P1 | Entender la actividad financiera | BE-DOM-10 | Balance, por categoría y por período; excluye soft-deleted; tests de agregación y redondeo | B3 |
 | **B5 · Cuentas y movimientos asociados** | P2 | Registrar si ingresos/gastos ocurrieron en Efectivo o en una cuenta bancaria | ADR-0007 + migración, servicios/rutas y UI según alcance | Cuenta Efectivo owner-scoped provisionada por usuario; cuentas bancarias adicionales; movimientos income/expense asociados a cuenta; categorías expresan motivo del gasto/ingreso; ownership y migración cubiertos por tests. Saldos iniciales y transferencias propias requieren decisión aparte | B3 |
-| **B6 · Presupuestos y recurrentes** | P2 | Control de gasto y automatización | ADR nuevo + servicios/rutas | ADR aceptado; recurrencias sin duplicados (idempotencia); tests | B4 |
+| **B5.1 · Saldos e historial de cuentas** | P1 | Saber cuánto hay en cada cuenta y cómo cambió en el tiempo | ADR-0008 + migración, servicios/rutas, UI `/accounts` y tipo `transfer` | Saldo inicial editable; saldo derivado por cuenta (nunca almacenado); historial mensual derivado; transferencias entre cuentas propias excluidas de ingresos/gastos/dashboard; borrado de cuenta referenciada → 409 y Efectivo no borrable; migración con enum y downgrade revisados; tests backend/frontend y UI verificada | B4, B5, ADR-0008 |
+| **B6 · Presupuestos y recurrentes** | P2 | Control de gasto y automatización | ADR-0009 + servicios/rutas | ADR-0009 aceptado; presupuestos mensuales explícitos por categoría con progreso derivado; recurrencias mensuales sin duplicados (idempotencia); tests; UI fuera de B6 | B4 |
 | **B7 · Frontera de IA y tools** | P2 | Asistente sobre servicios validados | AI-01…03 | ADR aceptado; tools tipadas respaldadas por servicios; sin SQL arbitrario; confirmación de mutaciones; fallos del modelo aislados; tests de tools | B3, B4 |
 
 ### Plan de ejecución B5
@@ -41,6 +42,17 @@ Basado en [architecture.md](architecture.md). El backend es la autoridad de auth
 5. **Gate de cierre:** aplicar migración en BD desechable con datos legacy y revisar downgrade; suite backend completa y Ruff; tests, lint y build frontend; prueba E2E con backend real. No calcular balances de cuenta ni introducir saldo inicial/transferencias.
 
 **Estado:** ✅ B5 cerrada el 2026-12-14. La migración/backfill y su protección de downgrade se verificaron en PostgreSQL; backend (101 tests y Ruff) y frontend (106 tests, lint y build) pasan. El usuario confirmó el recorrido integrado en el portal local: cuenta Efectivo, cuenta adicional y asociación/cambio de cuenta en movimientos. La migración se aplicó a la base local de desarrollo.
+
+### Plan de ejecución B5.1
+
+1. **Persistencia:** agregar `accounts.opening_balance`; hacer `movements.category_id` nullable; agregar `movements.transfer_account_id`, FK compuesta `(transfer_account_id, user_id)` y CHECKs de forma (`transfer` sin categoría, income/expense con categoría); agregar `transfer` al enum `movementtype` con downgrade probado. Revisar upgrade/downgrade en BD desechable.
+2. **Servicios y API:** saldo derivado y owner-scoped en `GET /accounts/`; historial mensual derivado en `GET /accounts/{id}/balance-history`; PATCH de nombre/saldo inicial con 409 de duplicado; DELETE con 409 si hay movimientos (incluidos soft-deleted) y Efectivo no borrable; validación de transferencias (origen ≠ destino, ambas propias, sin categoría) y exclusión explícita de transferencias en resúmenes.
+3. **Frontend:** sección `/accounts` con alta (saldo inicial), renombrado, edición de saldo, borrado confirmado y saldo/historial mensual; opción `Transferencia` en el formulario de movimientos que oculta categoría y pide cuenta destino; cuentas y transferencias visibles en el listado.
+4. **Gate de cierre:** migración con datos legacy y downgrade; suite backend completa y Ruff; tests, lint y build frontend; prueba E2E con backend real; verificar que las transferencias no alteran dashboard ni resúmenes.
+
+**Estado:** ✅ B5.1 cerrada el 2026-12-18. ADR-0008 aceptado el 2026-12-17. Pasos 1–4 completados: persistencia (migración `9b2e4d7a1c63`, modelos y tests de upgrade/downgrade/constraints), backend de servicios/API (saldo derivado, historial mensual, PATCH/DELETE de cuentas, transferencias validadas y excluidas de resúmenes; 113 tests y Ruff en verde), frontend (`/accounts` con alta/saldo inicial/renombrado/edición/borrado confirmado e historial mensual; `Transferencia` en `/movements` con origen/destino, edición sin cambio de tipo y listado origen → destino; Route Handlers same-origin; 173 tests, lint y build en verde) y gate de cierre: migración sobre BD aislada/desechable y E2E en Chrome headless contra backend real (login, cuentas, historial, 409 por defecto/en uso, transferencia creada/editada y dashboard sin alterar totales). Comandos rerun en verde el 2026-12-18; BD desechable eliminada sin tocar la de desarrollo.
+
+**B6:** ADR-0009 aceptado el 2026-12-18; implementación pendiente (backend/API y tests). No hay migración, código ni UI de B6 todavía.
 
 ## Milestone Frontend (MF)
 
@@ -62,7 +74,7 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 ## Secuencia sugerida
 
 ```text
-Backend:  B0 → B1 → B2 → B3 → B4 ─┬→ B5
+Backend:  B0 → B1 → B2 → B3 → B4 ─┬→ B5 → B5.1
                                    ├→ B6
                                    └→ B7
 Frontend: F0 → F1 → F2 → F3 → F4 → F5 → F6
@@ -76,7 +88,7 @@ Frontend: F0 → F1 → F2 → F3 → F4 → F5 → F6
 2. **Gate 2 — Ledger mínimo:** cierra B2 + B3. Habilita F3 + F4.
 3. **Gate 3 — Visibilidad:** cierra B4. Habilita F5.
 4. **Gate 4 — Asistente:** cierra B7. Habilita F6.
-5. **Gate 5 — Producto estable:** cierra F7 + B5/B6 según prioridad de negocio.
+5. **Gate 5 — Producto estable:** cierra F7 + B5/B5.1/B6 según prioridad de negocio.
 
 ## Seguimiento
 

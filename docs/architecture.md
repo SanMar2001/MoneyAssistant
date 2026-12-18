@@ -17,10 +17,10 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
-    UI["Next.js app<br/>frontend/ (F0–F4: shell + auth + categories + movements)"]
+    UI["Next.js app<br/>frontend/ (F0–F5 + accounts/transfers: shell + auth + categories + movements + dashboard)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
-    Auth["Auth, user, category, movement routers"]
-    Services["User, category & movement services"]
+    Auth["Auth, user, category, movement & account routers"]
+    Services["User, category, movement & account services"]
     ORM["SQLAlchemy async models"]
     DB[("PostgreSQL")]
     Migrations["Alembic"]
@@ -66,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # Next.js App Router + TS app (F0–F4)
+├── frontend/                 # Next.js App Router + TS app (F0–F5 + B5.1 accounts/transfers)
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -100,11 +100,11 @@ HTTP boundary:
 - Translate domain/service outcomes into appropriate HTTP status codes.
 - Do not embed multi-step business rules or direct model inference here.
 
-Current routers: `auth.py`, `users.py`, `categories.py`, `movements.py`.
-Category and movement create/list/update/delete routes (movement delete is
-soft) are scoped to the authenticated owner. Category and movement
-create/update validate request bodies with Pydantic; ownership and money rules
-stay in the services.
+Current routers: `auth.py`, `users.py`, `categories.py`, `accounts.py`, `movements.py`.
+Category, account and movement create/list/update/delete routes (movement
+delete is soft) are scoped to the authenticated owner. Category, account and
+movement create/update validate request bodies with Pydantic; ownership and
+money rules stay in the services.
 
 ### `api/dependencies.py`
 
@@ -129,6 +129,7 @@ SQLAlchemy persistence models and shared declarative `Base`.
 Current models:
 - `User`
 - `Category`
+- `Account`
 - `Movement`
 
 Ownership, category scoping, money representation, event dates, and soft-delete
@@ -151,16 +152,27 @@ listing, deactivation (never hard delete), and credential authentication.
 every query filters by the actor's `user_id` (never a client-supplied one),
 duplicates surface as a domain error mapped to HTTP 409, and deletion is blocked
 when any movement (including soft-deleted) references the category.
+`account_service.py` handles owner-scoped account list/create/update/delete and
+monthly balance history: `opening_balance` is normalized to `NUMERIC(14,2)` with
+`Decimal`/`ROUND_HALF_UP`, `balance` is derived from non-deleted movements
+(income adds, expense subtracts, transfers subtract from the source account and
+add to the destination), and history groups the same derivation by `YYYY-MM`
+with optional inclusive `date_from`/`date_to`. Rename/opening-balance edits
+return `409` on duplicate names; deletion rejects the default account and any
+account referenced by a movement (including soft-deleted) with `409`.
+
 `movement_service.py` handles owner-scoped movement create/list/update/soft
 delete: every query filters both `id` and `user_id`; `amount` is normalized with
 `Decimal`/`ROUND_HALF_UP` to `NUMERIC(14,2)` and must be positive and in range;
 `currency` is limited to `COP` for now; `occurred_at` defaults to today;
 create/update reject a category that is foreign or unknown with the same 422;
-reads and aggregations exclude `deleted_at IS NOT NULL`. `summarize_movements`
-returns the actor's balance, totals per category, and monthly totals within an
-optional inclusive `date_from`/`date_to` range, summing `NUMERIC` in PostgreSQL
-and serializing money as decimal strings. Keep transaction boundaries and domain
-validation explicit.
+reads and aggregations exclude `deleted_at IS NOT NULL`. Transfers are single
+rows with `account_id` source and `transfer_account_id` destination (both owned,
+distinct, no category); type cannot change to/from `transfer`; `summarize_movements`
+explicitly excludes transfers and returns the actor's balance, totals per
+category, and monthly totals within an optional inclusive `date_from`/`date_to`
+range, summing `NUMERIC` in PostgreSQL and serializing money as decimal strings.
+Keep transaction boundaries and domain validation explicit.
 
 ### `exceptions/`
 
@@ -181,6 +193,11 @@ Migration chain currently includes:
 4. `57a9a9ae0a94_set_category_fk_on_delete_restrict` (FK
    `fk_movements_category_id_categories`, `ON DELETE RESTRICT`; downgrade
    restores the original `movements_category_id_fkey` with default NO ACTION)
+5. `a12f54bc8901_add_owner_scoped_accounts` (B5 accounts, default Efectivo
+   backfill, movement `account_id` ownership)
+6. `9b2e4d7a1c63_add_account_balances_and_transfers` (B5.1 `opening_balance`,
+   nullable `category_id`, `transfer_account_id`, composite FK and shape
+   CHECKs, PostgreSQL enum `movementtype` gains `transfer`)
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 
@@ -204,15 +221,27 @@ special and is scoped to its own rows. Missing, foreign, and unknown category ID
 all return 404 so existence is not leaked; duplicate names and categories with
 movements return 409.
 
+Account routes (`/accounts`) require any authenticated user and stay
+owner-scoped. `GET /accounts/` returns each account's `opening_balance` and
+derived `balance`; `POST` accepts an optional `opening_balance`; `PATCH` edits
+`name`/`opening_balance` (`404` for missing/foreign, `409` for duplicates);
+`DELETE` returns `409` for the default account or any account referenced by a
+movement (including soft-deleted) and `404` for missing/foreign;
+`GET /accounts/{id}/balance-history` returns closing balance per `YYYY-MM` plus
+the balance as of `date_to` (current when omitted) with optional inclusive
+`date_from`/`date_to` and `422` for an inverted range.
+
 Movement routes (`/movements`) require any authenticated user; admin is scoped
 to its own rows. List/create/update/delete filter by both movement `id` and the
 actor's `user_id`; missing, foreign, and soft-deleted movements return the same
-404. A movement whose category is foreign/unknown (on create or category update)
-returns 422 without leaking whether the category exists. Deletion sets
-`deleted_at` and never removes the row. `GET /movements/summary` returns the
-actor's balance, per-category totals, and monthly totals, optionally filtered by
-inclusive `date_from`/`date_to`; soft-deleted movements are excluded and an
-inverted range returns 422.
+404. A movement whose category or account is foreign/unknown (on create or
+update) returns 422 without leaking whether the row exists. Deletion sets
+`deleted_at` and never removes the row. `transfer` movements require two owned,
+distinct accounts (`account_id` source, `transfer_account_id` destination) and
+no category; the type cannot be changed to/from `transfer`. `GET /movements/summary`
+returns the actor's balance, per-category totals, and monthly totals, optionally
+filtered by inclusive `date_from`/`date_to`; soft-deleted movements and
+transfers are excluded and an inverted range returns 422.
 
 Remaining gaps:
 - Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
@@ -238,14 +267,16 @@ Settled decisions:
   default `occurred_at` is the server's local date; reads exclude soft-deleted
   rows; every query is scoped to the authenticated owner.
 
-Accepted and implemented:
+Accepted decisions:
 
-- **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. B5 implements owner-scoped accounts, provisions Efectivo for new/existing users, backfills legacy movements, and provides account-linked movement CRUD/UI. PostgreSQL migration/API suites pass and the user confirmed the portal flow on 2026-12-14. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included. Account balances/opening balances remain undecided.
+- **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. B5 implements owner-scoped accounts, provisions Efectivo for new/existing users, backfills legacy movements, and provides account-linked movement CRUD/UI. PostgreSQL migration/API suites pass and the user confirmed the portal flow on 2026-12-14. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included.
+- **Account balances and transfers:** [ADR-0008](decisions/0008-account-balances-and-transfers.md) (accepted 2026-12-17) defines an editable opening balance, a derived per-account balance and monthly history, and `transfer` movements between the owner's own accounts that stay out of income/expense summaries. It supersedes ADR-0007's deferral of balances and transfers; phase B5.1 implements it. Persistence, backend services/API and frontend are in place (migration `9b2e4d7a1c63`: `accounts.opening_balance`, nullable `movements.category_id`, `transfer_account_id`, composite FK, shape CHECKs and enum `transfer`; account balance/history/PATCH/DELETE routes; transfer validation and explicit summary exclusion; `/accounts` UI and transfer option in `/movements`). E2E verification passed on 2026-12-18 against a real backend with an isolated/disposable database migrated to `9b2e4d7a1c63`, which was removed afterwards.
 - **Monthly dashboard:** [ADR-0006](decisions/0006-dashboard-monthly-summary.md) defines the F5 scope and month navigation over backend summaries.
+- **Budgets and recurring movements:** [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md) (accepted 2026-12-18) defines explicit monthly category budgets with derived `spent`/`remaining` (transfers excluded) and monthly income/expense recurring templates with explicit, idempotent materialization keyed by template plus scheduled occurrence date. B6 implementation (backend/API, migration, tests) is pending; UI is a later phase.
 
 Still open:
 
-- **Budgets and recurring transactions.**
+- **AI orchestration/runtime and backup/export boundaries** (see below and status.md).
 
 Avoid prematurely adding complex abstractions, but do not let a simplistic schema silently constrain correctness.
 
@@ -291,9 +322,10 @@ and is implemented in F1:
 - The browser talks only to Next.js; the backend URL is the server-only
   `API_BASE_URL` env var (`frontend/.env.example`).
 - `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`,
-  `/users/me`, the `/categories` CRUD and the `/movements` CRUD. It maps
-  401/403 to distinct typed errors and reports timeout/network failures
-  explicitly.
+  `/users/me`, `/categories`, `/accounts` (balances, updates, deletes and
+  monthly history) and `/movements` (including transfers). It maps 401/403 to
+  distinct typed errors, preserves backend error detail for conflict mapping,
+  and reports timeout/network failures explicitly.
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
   `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
@@ -388,8 +420,37 @@ B5 adds accounts (2026-12-14):
 - Account ownership is enforced in the service and by the composite database
   foreign key `(account_id, user_id)`. Backend tests cover cross-owner API and
   direct database rejection. Browser portal flow was confirmed by the user.
-- No account deletion, starting balance, account balance calculation, or
-  own-account transfer model is included.
+- B5 originally shipped without account deletion, starting balance, account
+  balance calculation, or own-account transfers. B5.1 (ADR-0008) adds those in
+  the backend: `opening_balance`, derived balance and monthly history, account
+  `PATCH`/`DELETE`, and `transfer` movements.
+
+B5.1 adds accounts and transfers in the frontend (2026-12-17):
+
+- `/accounts` is a private Server Component that loads owner-scoped accounts
+  and the selected account's balance history via the server-only client.
+  `AccountsManager` lists `opening_balance`/`balance` exactly as returned by
+  the backend (never recalculated in the browser), marks the default account,
+  creates accounts with optional exact opening balance, renames/edits opening
+  balance, hides delete for the default account, and uses inline two-step
+  delete confirmation with distinct 409 errors for default-account and
+  in-use conflicts. Monthly history comes from `by_period` with account
+  selector, empty/error/loading states and `router.push("/accounts?account=…")`.
+- `POST /api/accounts` and `PATCH`/`DELETE /api/accounts/[id]` are same-origin
+  Route Handlers validating `Origin`, session cookie, UUIDs and exact decimal
+  bodies. Backend 409 detail distinguishes the default-account conflict from
+  account-in-use; responses never include the token.
+- `/movements` drops inline account creation (linking to `/accounts` instead),
+  adds `Transferencia`/`transfer` with category hidden/cleared and distinct
+  source (`account_id`) and destination (`transfer_account_id`) selects, and
+  validates positive exact amounts. Editing a transfer keeps the type fixed
+  and allows amount, accounts, date and description; income/expense cannot be
+  changed into transfers. The list renders transfers as `origin → destination`
+  without a category, and client filters handle nullable `category_id`.
+- The `PATCH /api/movements/[id]` client path omits the non-applicable
+  `category_id`/`transfer_account_id` field because the backend update schema
+  rejects explicit nulls. The dashboard still reads only
+  `GET /movements/summary`, where the backend excludes transfers.
 
 F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-monthly-summary.md):
 
@@ -453,10 +514,11 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0005](decisions/0005-frontend-ui-primitives.md): local UI primitives on Tailwind defaults, app shell and reusable states (FE-04).
 - [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
+- [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
+- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; B6 implementation pending, UI later).
 
 Still to record when decided:
 
-- Budgets and recurring transaction model.
 - AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.
 

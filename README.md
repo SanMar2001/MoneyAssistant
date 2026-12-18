@@ -25,7 +25,8 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Focused backend tests for auth, authorization, JWT, CORS, deactivation, and password validation.
 - Owner-scoped Category CRUD (create/list/update/delete) with per-user name uniqueness and a 409 when deleting a category that any movement references.
 - Owner-scoped Movement CRUD (create/list/update/soft delete) with `ROUND_HALF_UP` money quantization to `NUMERIC(14,2)`, `COP`-only currency validation, event-date validation, and the same-user category invariant.
-- Owner-scoped summaries (`GET /movements/summary`): balance, totals per category, and monthly totals, with optional inclusive date filters; soft-deleted movements excluded and money serialized as exact strings.
+- Owner-scoped account balances and transfers (ADR-0008): `opening_balance` editable via `PATCH /accounts/{id}`, `balance` derived from non-deleted movements on `GET /accounts/`, monthly `GET /accounts/{id}/balance-history`, account rename/delete rules (`409` duplicate or referenced, default account protected), and single-row `transfer` movements between the owner's own accounts excluded from summaries.
+- Owner-scoped summaries (`GET /movements/summary`): balance, totals per category, and monthly totals, with optional inclusive date filters; soft-deleted movements and transfers excluded and money serialized as exact strings.
 - PostgreSQL migration enforcing `ON DELETE RESTRICT` on `movements.category_id`.
 - SQLAlchemy async database setup.
 - Alembic migrations for users, categories, and movements (including ownership/money/date/audit and the category FK delete rule).
@@ -35,16 +36,23 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, private routes and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
 - Accessible frontend shell and base design system (F2): private route group with skip link, header/nav/main landmarks, and reusable `Page`/`Button`/`TextField`/loading-empty-error components on Tailwind defaults (ADR-0005).
 - Categories UI (F3): `/categories` lists, creates, renames and deletes owner-scoped categories through same-origin Route Handlers, with local validation, distinct backend errors (409 duplicate vs in-use, 401/403/404/422, network) and inline delete confirmation.
-- Movements UI (F4): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation and client-side date/category/type filters (the backend list route has no filters or pagination).
+- Movements UI (F4/B5.1): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation, client-side date/category/type filters (the backend list route has no filters or pagination), account selection and `Transferencia`/`transfer` between the owner's own accounts (no category, immutable type on edit).
+- Accounts UI (B5.1, ADR-0008): `/accounts` lists opening/current balances exactly as returned by the backend, creates accounts with optional opening balance, renames/edits opening balance, deletes with confirmation (default/in-use 409 handled distinctly) and renders monthly balance history from `by_period` with account selection and empty/error/loading states.
 - Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006).
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
 and owner-scoped summaries (B4) are in place. B5 account support is implemented
 and verified with the PostgreSQL suite and local portal flow (ADR-0007).
-Budgets, recurring movements, and AI
-tooling are also pending, so do not treat the current API as production-ready
-or expose it to an untrusted network.
+Account balances, balance history and transfers between own accounts
+([ADR-0008](docs/decisions/0008-account-balances-and-transfers.md)) are
+implemented in backend services/API (migration `9b2e4d7a1c63`) and frontend
+(`/accounts` and the transfer option in `/movements`) and E2E-verified against
+a real backend with an isolated/disposable migrated database (2026-12-18).
+Budgets and monthly recurring movements are designed in
+[ADR-0009](docs/decisions/0009-budgets-and-recurring-transactions.md) but B6
+backend implementation is still pending, as is AI tooling; do not treat the
+current API as production-ready or expose it to an untrusted network.
 
 ## Repository layout
 
@@ -55,7 +63,7 @@ or expose it to an untrusted network.
 ├── docker-compose.yml
 ├── .env                         # local only; never commit
 ├── docs/                        # architecture and decision records
-├── frontend/                     # Next.js App Router, BFF auth + shell + categories + movements UI (F4)
+├── frontend/                     # Next.js App Router, BFF auth + shell + categories/movements/accounts UI
 └── backend/
     ├── AGENTS.md
     ├── .env                     # local backend settings; never commit
@@ -100,7 +108,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -189,7 +197,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Last verified for B4: `95 passed` and `All checks passed!`. PostgreSQL must be running; the suite does not use the development database.
+Last verified: `113 passed` and `All checks passed!` (2026-12-18, B5.1 closure). PostgreSQL must be running; the suite does not use the development database.
 
 ### Frontend
 
@@ -217,18 +225,25 @@ the components under `src/components/`; `/login` stays outside the shell
 loads the owner's categories server-side and mutates them through
 `POST /api/categories` and `PATCH`/`DELETE /api/categories/[id]`, which validate
 `Origin`, use the session cookie and inject the Bearer token server-side.
-`/movements` loads movements and categories server-side and mutates them through
-`POST /api/movements` and `PATCH`/`DELETE /api/movements/[id]` with the same
-`Origin`/cookie/Bearer rules. Amounts stay exact decimal strings (at most two
-decimals in the UI) and are never parsed as floats; date/category/type filters
-run in the client because the backend list route has no filters or pagination.
-Frontend lint/test/build was last verified green with 123 tests, and the
-movements UI was verified end-to-end against a local backend in Chrome headless
-on 2026-12-14.
+`/movements` loads movements, categories and accounts server-side and mutates
+them through `POST /api/movements` and `PATCH`/`DELETE /api/movements/[id]` with
+the same `Origin`/cookie/Bearer rules; it supports transfers between the
+owner's own accounts. `/accounts` loads accounts and monthly balance history
+server-side and mutates through `POST /api/accounts` and `PATCH`/`DELETE
+/api/accounts/[id]` (Origin/cookie/Bearer rules, exact opening balances,
+distinct 409 default-account/in-use errors). Amounts stay exact decimal strings
+(at most two decimals in the UI) and are never parsed as floats;
+date/category/type filters run in the client because the backend list route has
+no filters or pagination. Frontend lint/test/build was last verified green with
+173 tests (2026-12-18). The B5.1 E2E flow was verified end-to-end in Chrome
+headless against a real backend with an isolated/disposable database migrated
+to `9b2e4d7a1c63` (2026-12-18): accounts, balances, monthly history,
+default/in-use 409s, transfer create/edit and unchanged dashboard totals; the
+disposable database was removed afterwards.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend test/lint/build pass (123 tests, including
+December 2026 movements. Frontend test/lint/build pass (173 tests, including
 F5-specific tests in `frontend/src/app/(app)/page.test.tsx`).
 
 F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline
@@ -253,10 +268,15 @@ This is a description of routes found in the current code, not a promise of stab
 | GET | `/categories/` | List only the authenticated user's categories; 200 |
 | PATCH | `/categories/{category_id}` | Rename the authenticated user's category; 200; missing/foreign → 404, duplicate → 409 |
 | DELETE | `/categories/{category_id}` | Delete an empty category; 200; missing/foreign → 404, has movements → 409 |
-| POST | `/movements/` | Create a movement for the authenticated user; 201; foreign/unknown category → 422; invalid money/currency/date → 422 |
+| GET | `/accounts/` | List the authenticated user's accounts with exact `opening_balance` and derived `balance`; 200 |
+| POST | `/accounts/` | Create an account for the authenticated user; optional `opening_balance`; 201; duplicate name → 409; invalid → 422 |
+| PATCH | `/accounts/{account_id}` | Rename and/or edit opening balance; 200; missing/foreign → 404, duplicate → 409, null/invalid → 422 |
+| DELETE | `/accounts/{account_id}` | Delete an empty non-default account; 200; missing/foreign → 404; default or referenced by movements → 409 |
+| GET | `/accounts/{account_id}/balance-history` | Derived closing balance per `YYYY-MM` plus balance as of `date_to`; optional inclusive `date_from`/`date_to`; missing/foreign → 404; inverted range → 422 |
+| POST | `/movements/` | Create an income/expense or `transfer` for the authenticated user; 201; foreign/unknown category/account or invalid transfer → 422; invalid money/currency/date → 422 |
 | GET | `/movements/` | List the authenticated user's non-deleted movements; 200; order `occurred_at DESC, created_at DESC` |
-| GET | `/movements/summary` | Balance, per-category and monthly totals for the authenticated user; optional inclusive `date_from`/`date_to`; 200; inverted range → 422 |
-| PATCH | `/movements/{movement_id}` | Partially update the authenticated user's movement; 200; missing/foreign/soft-deleted → 404 |
+| GET | `/movements/summary` | Balance, per-category and monthly totals for the authenticated user; excludes transfers and soft-deleted rows; optional inclusive `date_from`/`date_to`; 200; inverted range → 422 |
+| PATCH | `/movements/{movement_id}` | Partially update the authenticated user's movement; type cannot change to/from `transfer`; 200; missing/foreign/soft-deleted → 404 |
 | DELETE | `/movements/{movement_id}` | Soft delete (`deleted_at`), never hard delete; 200; missing/foreign/soft-deleted → 404 |
 
 Login failures use real HTTP 401. Admin routes require authentication and the ADMIN role. `DELETE /users/{user_id}` is a soft deactivation per ADR-0001. Category and movement routes require any authenticated user (admins see only their own rows) and never accept or return `user_id`. Movement responses serialize `amount` as an exact JSON string (two decimals), not a binary float.
@@ -265,7 +285,8 @@ Login failures use real HTTP 401. Admin routes require authentication and the AD
 
 - **User:** UUID, optional full name, unique email, password hash, role, created timestamp, active flag.
 - **Category:** UUID, owner (`user_id`), and name; unique per owner (`user_id`, `name`).
-- **Movement:** UUID, owner (`user_id`), income/expense type, category reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`.
+- **Account:** UUID, owner (`user_id`), name (unique per owner), default flag, `opening_balance` (`NUMERIC(14,2)`); `balance` is derived from non-deleted movements, never stored.
+- **Movement:** UUID, owner (`user_id`), income/expense/transfer type, nullable category reference, account reference, nullable transfer destination account reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`. Transfers have source/destination accounts, no category, and are excluded from summaries.
 
 Ownership, category scoping, money/dates/audit, and soft-delete follow
 [ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md) and
