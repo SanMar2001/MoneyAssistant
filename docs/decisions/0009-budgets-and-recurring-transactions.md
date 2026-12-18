@@ -144,11 +144,31 @@ ADR-0008 requires that budgets exclude transfers by construction.
 - Future frontend work can show budget progress and a recurring "generate due"
   action using the same BFF/auth/error patterns; no frontend totals are
   calculated locally.
-- B6 remains **planned** until the migration, services/routes and tests are
-  implemented and verified; accepting this ADR does not claim those exist.
+- Accepting this ADR did not by itself claim the migration, services/routes or
+  tests existed; they were implemented and verified afterwards (see
+  Implementation status).
 
 ## Implementation status
 
-Accepted 2026-12-18. No backend code, migration or UI is implemented yet for
-B6; this ADR records the product/domain contract for the next implementation
-phase (backend/API and tests only).
+Accepted 2026-12-18. B6 backend/API, migration and tests implemented and
+verified on 2026-12-18:
+
+- Migration `c4a8e2f19b70_add_budgets_and_recurring_movements` adds `budgets`,
+  `recurring_movements`, the `movements.recurring_movement_id` /
+  `scheduled_occurrence_date` columns with composite owner FK, shape CHECK and
+  unique occurrence constraint, plus `uq_categories_id_user_id`; upgrade and
+  guarded downgrade are covered in `backend/tests/test_migrations.py`.
+- `GET/POST/GET/{id}/PATCH/{id}/DELETE /budgets` derive `spent`/`remaining`
+  from active expense movements in the category/month; duplicates return 409,
+  foreign/unknown categories and invalid shapes return 422, and budgets cascade
+  when an otherwise unused category is deleted.
+- `GET/POST/GET/{id}/PATCH/{id}/DELETE /recurring-movements` manage monthly
+  income/expense templates (schedule/type immutable; deactivation is a soft
+  delete when generated movements exist), and
+  `POST /recurring-movements/generate` materializes due occurrences through
+  `min(end_date, today)` with month-end clamping and concurrency-safe
+  idempotency via `ON CONFLICT DO NOTHING`. Active templates block category or
+  account deletion with 409; generated movements stay materialized after edit
+  or soft-delete and are never removed automatically.
+- Backend suite: 130 tests passing and Ruff clean. Frontend budget/recurring UI
+  remains out of scope and unimplemented.

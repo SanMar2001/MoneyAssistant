@@ -4,8 +4,10 @@ from fastapi.responses import JSONResponse
 
 from backend.api.accounts import router as accounts_router
 from backend.api.auth import router as auth_router
+from backend.api.budgets import router as budgets_router
 from backend.api.categories import router as categories_router
 from backend.api.movements import router as movements_router
+from backend.api.recurring_movements import router as recurring_movements_router
 from backend.api.users import router as users_router
 from backend.core.config import settings
 from backend.exceptions.account import (
@@ -15,6 +17,7 @@ from backend.exceptions.account import (
     DefaultAccountDeletionError,
     InvalidBalanceError,
 )
+from backend.exceptions.budget import BudgetAlreadyExistsError
 from backend.exceptions.category import (
     CategoryAlreadyExistsError,
     CategoryHasMovementsError,
@@ -26,6 +29,7 @@ from backend.exceptions.movement import (
     InvalidTransferError,
     MovementNotFoundError,
 )
+from backend.exceptions.recurring import InvalidRecurringMovementError
 from backend.exceptions.user import EmailAlreadyExistsError
 
 app = FastAPI(title="MoneyAssistant")
@@ -103,6 +107,41 @@ async def invalid_balance_handler(
                 "message": (
                     "Opening balance must be between "
                     "-999999999999.99 and 999999999999.99"
+                ),
+            },
+        },
+    )
+
+
+@app.exception_handler(BudgetAlreadyExistsError)
+async def budget_already_exists_handler(
+    _request: Request, _exc: BudgetAlreadyExistsError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": status.HTTP_409_CONFLICT,
+            "body": {
+                "message": (
+                    "A budget already exists for this category and period"
+                ),
+            },
+        },
+    )
+
+
+@app.exception_handler(InvalidRecurringMovementError)
+async def invalid_recurring_movement_handler(
+    _request: Request, _exc: InvalidRecurringMovementError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": (
+                    "Invalid recurring movement: only monthly income/expense "
+                    "templates with end_date on or after start_date are supported"
                 ),
             },
         },
@@ -245,8 +284,10 @@ async def invalid_movement_currency_handler(
 app.include_router(users_router)
 app.include_router(accounts_router)
 app.include_router(auth_router)
+app.include_router(budgets_router)
 app.include_router(categories_router)
 app.include_router(movements_router)
+app.include_router(recurring_movements_router)
 
 
 @app.get("/health")

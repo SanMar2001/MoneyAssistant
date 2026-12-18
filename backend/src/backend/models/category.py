@@ -14,6 +14,7 @@ class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_categories_user_id_name"),
+        UniqueConstraint("id", "user_id", name="uq_categories_id_user_id"),
     )
 
     id: Mapped[UUID] = mapped_column(

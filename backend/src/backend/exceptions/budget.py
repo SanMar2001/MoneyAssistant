@@ -1,0 +1,2 @@
+class BudgetAlreadyExistsError(Exception):
+    pass

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy import Enum as SQLEnum
@@ -47,6 +48,17 @@ class Movement(Base):
             name="fk_movements_transfer_account_owner",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["recurring_movement_id", "user_id"],
+            ["recurring_movements.id", "recurring_movements.user_id"],
+            name="fk_movements_recurring_movement_owner",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "recurring_movement_id",
+            "scheduled_occurrence_date",
+            name="uq_movements_recurring_occurrence",
+        ),
         CheckConstraint(
             "(type = 'transfer' AND transfer_account_id IS NOT NULL "
             "AND category_id IS NULL) OR (type IN ('income', 'expense') "
@@ -56,6 +68,13 @@ class Movement(Base):
         CheckConstraint(
             "transfer_account_id IS NULL OR transfer_account_id <> account_id",
             name="ck_movements_transfer_accounts_differ",
+        ),
+        CheckConstraint(
+            "(recurring_movement_id IS NULL "
+            "AND scheduled_occurrence_date IS NULL) OR "
+            "(recurring_movement_id IS NOT NULL "
+            "AND scheduled_occurrence_date IS NOT NULL)",
+            name="ck_movements_recurring_shape",
         ),
     )
 
@@ -86,6 +105,13 @@ class Movement(Base):
     account_id: Mapped[UUID] = mapped_column(nullable=False, index=True)
 
     transfer_account_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+    recurring_movement_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+    scheduled_occurrence_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
 
     category: Mapped["Category | None"] = relationship(
         back_populates="movements",

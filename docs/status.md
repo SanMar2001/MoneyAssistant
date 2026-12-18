@@ -1,6 +1,6 @@
 # Estado del proyecto y trazabilidad
 
-**Última revisión:** 2026-12-18. B0–B5.1 y F0–F7 están implementadas. B5.1 quedó cerrada tras pasar la suite PostgreSQL/migración, la suite frontend y la verificación E2E en Chrome headless contra el backend real con una BD aislada/desechable migrada a `9b2e4d7a1c63`. Backend: 113 tests y Ruff en verde. Frontend: 173 tests, lint y build en verde (`/accounts`, historial, gestión de cuentas y transferencias en `/movements`). La migración B5 está aplicada en la base local de desarrollo; la BD E2E desechable de B5.1 se creó, migró y eliminó sin tocar la BD de desarrollo. ADR-0008 (saldos e historial de cuentas, transferencias entre cuentas propias) está aceptado e implementado. ADR-0009 (presupuestos mensuales por categoría y movimientos recurrentes mensuales) está aceptado el 2026-12-18; B6 sigue pendiente de implementación (backend/API y tests; UI en fase posterior). B7 sigue pendiente de ADR.
+**Última revisión:** 2026-12-18. B0–B5.1 y F0–F7 están implementadas. B6 (presupuestos mensuales por categoría y movimientos recurrentes mensuales, ADR-0009) quedó implementada en backend/API con migración `c4a8e2f19b70` y tests; su UI queda diferida a una fase posterior. Backend: 130 tests y Ruff en verde. Frontend: 173 tests, lint y build en verde (`/accounts`, historial, gestión de cuentas y transferencias en `/movements`), sin cambios de B6. La migración B5 sigue aplicada en la base local de desarrollo; la migración B6 y la BD E2E desechable de B5.1 se verificaron en BD temporales/desechables sin tocar la BD de desarrollo. ADR-0008 (saldos e historial de cuentas, transferencias entre cuentas propias) está aceptado e implementado. ADR-0009 está aceptado e implementado en backend/API. B7 sigue pendiente de ADR.
 **Propósito:** registro vivo de qué está hecho, qué falta, qué hay que probar y qué hay que validar. Es la fuente de verdad del trabajo pendiente; actualiza este archivo cuando cambie el estado real del código, no la intención.
 
 > El orden de ejecución, las fases y las prioridades viven en [roadmap.md](roadmap.md). Este archivo registra el estado; el roadmap planifica qué viene después.
@@ -41,6 +41,9 @@ IDs (`BE-*`, `FE-*`, `AI-*`, `OPS-*`) sirven para referenciar el ítem en commit
 | BE-MIG-02 | ✅ | Migración categories + movements | `alembic/versions/072ae66ec1ce_*` |
 | BE-MIG-03 | ✅ | Migración ownership + money/dates/audit | `alembic/versions/798da5c8dae3_*` |
 | BE-MIG-04 | ✅ | Migración FK `movements.category_id` con `ON DELETE RESTRICT` | `alembic/versions/57a9a9ae0a94_*` |
+| BE-MIG-05 | ✅ | Migración B6 `c4a8e2f19b70`: tablas `budgets` y `recurring_movements`, columnas/FKs/CHECKs/UNIQUE de ocurrencias recurrentes en `movements`, `uq_categories_id_user_id`; upgrade/downgrade con guarda de datos revisados | `alembic/versions/c4a8e2f19b70_add_budgets_and_recurring_movements.py`, `tests/test_migrations.py` |
+| BE-BUD-01 | ✅ | B6: CRUD owner-scoped de presupuestos mensuales por categoría con `spent`/`remaining` derivados (solo gastos activos de esa categoría/mes; sin arrastre entre meses), unicidad `(user_id, category_id, period)` y cascada al borrar la categoría | `models/budget.py`, `services/budget_service.py`, `api/budgets.py`, `tests/test_budgets_db.py` |
+| BE-REC-01 | ✅ | B6: CRUD/desactivación owner-scoped de plantillas recurrentes mensuales income/expense y `POST /recurring-movements/generate` explícito e idempotente (día ajustado a fin de mes, corte en `min(end_date, today)`, soft-deleted no se recrea); categoría/cuenta con plantilla activa → 409 | `models/recurring_movement.py`, `services/recurring_service.py`, `api/recurring_movements.py`, `tests/test_recurring_db.py` |
 | BE-ACC-01 | ✅ | B5 cerrada: cuentas owner-scoped, backfill de Efectivo, asociación compuesta con movimientos, endpoints list/create, selector/alta en UI; suites automatizadas y recorrido integrado confirmados | `models/account.py`, `a12f54bc8901_*`, `api/accounts.py`, `services/account_service.py`, frontend `/movements` |
 | BE-DOC-01 | ✅ | ADR-0001 y ADR-0002 aceptados | `docs/decisions/` |
 
@@ -111,6 +114,8 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | BE-DOM-08 | ✅ | Borrar categoría con cualquier movimiento (incluido soft-deleted) se rechaza con 409; FK `ON DELETE RESTRICT` aplicada por `57a9a9ae0a94` (ADR-0002). |
 | BE-DOM-09 | ✅ | Redondeo `ROUND_HALF_UP` a 2 decimales en la frontera de servicio; rechazo de montos ≤ 0 o > `NUMERIC(14,2)`. |
 | BE-DOM-10 | ✅ | Resúmenes/agregaciones scoped al actor: balance, por categoría y por mes (`GET /movements/summary`), filtro inclusivo `date_from`/`date_to`, excluye soft-deleted y serializa dinero como string. Evidencia: `services/movement_service.py`, `api/movements.py`, `tests/test_summaries_db.py`. |
+| BE-DOM-11 | ✅ | B6 (ADR-0009): presupuestos mensuales explícitos por categoría con progreso derivado; categoría ajena/desconocida o período/monto inválido → 422, duplicado → 409, ajeno/inexistente → 404. Evidencia: `services/budget_service.py`, `api/budgets.py`, `tests/test_budgets_db.py`. |
+| BE-DOM-12 | ✅ | B6 (ADR-0009): plantillas recurrentes mensuales income/expense con CRUD/desactivación y generación explícita idempotente; valida propiedad, fechas, monto y tipo (transfer → 422), bloquea borrado de categoría/cuenta con plantilla activa, y cubre concurrencia sin duplicados. Evidencia: `services/recurring_service.py`, `api/recurring_movements.py`, `tests/test_recurring_db.py`. |
 
 ### 3.3 Pruebas
 
@@ -154,7 +159,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 Marca cada uno solo cuando se haya ejecutado de verdad.
 
 - [ ] 🔎 `docker compose up -d postgres` levanta Postgres en `5433`.
-- [x] 🔎 `uv run alembic upgrade head` aplica las 4 migraciones sobre BD limpia (verificado en BD desechable).
+- [x] 🔎 `uv run alembic upgrade head` aplica las 7 migraciones sobre BD limpia (verificado en BD temporales/desechables).
 - [x] 🔎 Migración `57a9a9ae0a94` deja `movements.category_id` con `confdeltype = 'r'` (RESTRICT) y su downgrade restaura la FK original; cubierto por la suite.
 - [x] 🔎 `uv run alembic downgrade base` revierte sin errores en BD temporal (TEST-05).
 - [ ] 🔎 La migración `798da5c8dae3` falla con mensaje claro si categories/movements tienen filas.
@@ -174,10 +179,15 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 - [x] 🔎 B5.1: `uv run ruff check .` y `uv run pytest -q` pasan (113 tests); migración `9b2e4d7a1c63` cubierta upgrade/downgrade/constraints.
 - [x] 🔎 B5.1 frontend: `npm run lint`, `npm test` (173 tests) y `npm run build` pasan; el build expone `/accounts`, `POST /api/accounts` y `PATCH`/`DELETE /api/accounts/[id]`; tests RTL/Route Handlers cubren cuentas, historial mensual, 409 por defecto/en uso, transferencias, validaciones locales, errores 401/403/404/409/422/red y exclusión de transferencias del dashboard (2026-12-17).
 - [x] 🔎 B5.1 E2E en Chrome headless contra backend real con BD aislada/desechable migrada a `9b2e4d7a1c63` (2026-12-18): login, `/accounts` (alta con saldo inicial, renombrado, edición de saldo, historial mensual, borrado cancelado/confirmado, 409 de cuenta por defecto y con movimientos), `/movements` (transferencia entre cuentas propias, edición sin cambiar tipo, listado origen → destino) y dashboard con totales sin alterar por transferencias. La BD desechable se creó, migró y eliminó; la BD local de desarrollo no se tocó.
+- [x] 🔎 B6: `GET/POST/PATCH/DELETE /budgets` derivan `spent`/`remaining` solo de gastos activos de la categoría/mes; excluyen ingresos, transferencias, otros meses/categorías y soft-deleted; `remaining` puede ser negativo; unicidad por owner/categoría/período → 409; categoría ajena/desconocida o período/monto inválido → 422; categoría con presupuesto y sin movimientos se borra en cascada; aislamiento entre owners y auth 401 cubiertos.
+- [x] 🔎 B6: `/recurring-movements` CRUD/desactivación owner-scoped valida income/expense (transfer → 422), montos/descripción/fechas, propiedad de categoría/cuenta, inmutabilidad de `start_date`/`type`, nulos explícitos → 422 y 404 para ajenos/desactivados; plantilla activa bloquea borrado de categoría/cuenta (409) y desactivar una plantilla sin movimientos generados libera el borrado.
+- [x] 🔎 B6: `POST /recurring-movements/generate` materializa ocurrencias mensuales con día ajustado a fin de mes (incluido bisiesto), respeta `end_date` y nunca genera fechas futuras (`min(end_date, today)`), guarda `recurring_movement_id`/`scheduled_occurrence_date`, no recrea ocurrencias editadas ni soft-deleted, no duplica en llamadas repetidas ni concurrentes, y está scoped al owner.
+- [x] 🔎 B6: migración `c4a8e2f19b70` cubierta en `tests/test_migrations.py` con upgrade desde `9b2e4d7a1c63`, preservación de movimientos legacy, constraints/unique/FKs propietarias, cascada de budgets, RESTRICT de plantilla referenciada, downgrade bloqueado con datos y downgrade limpio sin datos.
+- [x] 🔎 B6: `uv run ruff check .` y `uv run pytest -q` pasan (130 tests); sin cambios frontend en B6.
 - [x] 🔎 No se puede borrar una categoría con movimientos activos ni soft-deleted (409; FK RESTRICT).
 - [x] 🔎 No se filtra `password_hash` en las respuestas verificadas.
 - [x] 🔎 `ruff check .` pasa sin errores.
-- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (86 tests, BD de test aislada; ejecutado dos veces seguidas).
+- [x] 🔎 `backend/tests`: `uv run pytest -q` pasa (130 tests, BD de test aislada).
 - [x] 🔎 `frontend/`: `npm run lint`, `npm test` y `npm run build` pasan (F1: 17 tests, build con `/` dinámica, `/login` estática y `proxy`).
 - [x] 🔎 F1: `POST /api/session` rechaza `Origin` ausente/ajeno con 403 y setea cookie `httpOnly`/`SameSite=Lax`/sin `maxAge`; la respuesta no contiene el token.
 - [x] 🔎 F1: `DELETE /api/session` borra la cookie; `/` sin cookie redirige a `/login` vía `proxy.ts`.
@@ -220,6 +230,7 @@ Marca cada uno solo cuando se haya ejecutado de verdad.
 | Categorías (UI) | F3: CRUD, validación de UX y errores del backend explícitos; 401/403 distintos de "vacío" | Coincide: `/categories` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin` e inyectan el Bearer; 409 se traduce a `duplicate_name` (alta/edición) o `category_in_use` (borrado) |
 | Movimientos (UI) | F4: CRUD, validación de UX, monto decimal exacto y filtros; 401/403 distintos de "vacío" | Coincide: `/movements` pinta la respuesta del backend; las mutaciones pasan por Route Handlers same-origin que validan `Origin`, cuerpo e id e inyectan el Bearer; el monto se valida y envía como string; los filtros son de cliente porque `GET /movements/` no acepta filtros ni paginación |
 | Cuentas | ADR-0008: saldo inicial editable, saldo derivado, historial mensual, PATCH/DELETE y transferencias entre cuentas propias | Coincide en backend y frontend: `account_service`/`api/accounts.py` derivan saldos del ledger activo, `PATCH`/`DELETE` 404/409 y guardias de propiedad; `movement_service` valida transferencias y excluye `transfer` de `summary`; `/accounts` muestra/gestiona cuentas e historial mensual desde el backend y `/movements` ofrece la opción Transferencia; verificación E2E en verde el 2026-12-18 |
+| Presupuestos y recurrentes | ADR-0009: presupuestos mensuales explícitos con progreso derivado; plantillas recurrentes mensuales income/expense con materialización explícita e idempotencia; UI fuera de B6 | Coincide en backend/API: `budget_service`/`recurring_service` y rutas owner-scoped derivan `spent`/`remaining` del ledger activo y generan ocurrencias con `ON CONFLICT DO NOTHING`; respetan corte de hoy, fin de mes, edición/soft-delete y 404/409/422; la migración `c4a8e2f19b70` y sus constraints están cubiertas; no hay UI de presupuestos/recurrentes todavía |
 | IA/Ollama | No integrado | Coincide: sin código |
 
 ## 6. Decisiones abiertas
@@ -229,7 +240,7 @@ Registrar como ADR cuando se decidan:
 - [x] Framework/tooling de frontend (ADR-0003), estrategia de auth en navegador (ADR-0004, FE-02) y sistema de diseño base (ADR-0005, FE-04).
 - [x] Alcance del dashboard y navegación mensual (ADR-0006); F5 implementada y validada visualmente.
 - [x] Cuentas básicas y clasificación de movimientos (ADR-0007); B5 cerrada. Saldos iniciales, cálculo de saldo y transferencias entre cuentas propias quedan decididos en ADR-0008; B5.1 implementada, verificada E2E y cerrada.
-- [x] Presupuestos y transacciones recurrentes (ADR-0009, aceptado el 2026-12-18): presupuestos mensuales explícitos por categoría con progreso derivado; plantillas recurrentes mensuales de income/expense con materialización explícita e idempotencia por `(plantilla, fecha programada)`. Implementación B6 pendiente.
+- [x] Presupuestos y transacciones recurrentes (ADR-0009, aceptado el 2026-12-18): presupuestos mensuales explícitos por categoría con progreso derivado; plantillas recurrentes mensuales de income/expense con materialización explícita e idempotencia por `(plantilla, fecha programada)`. Implementación B6 backend/API, migración y tests completada el 2026-12-18; UI diferida a una fase posterior.
 - [x] Moneda única COP según ADR-0002; multimoneda y reglas de conversión quedan aplazadas.
 - [ ] Ubicación de la orquestación IA, runtime y política de confirmación.
 - [ ] Respaldo/exportación de datos y límites de privacidad.
@@ -242,7 +253,7 @@ Registrar como ADR cuando se decidan:
 4. **Resúmenes y tests de dinero** (B4: BE-DOM-10, TEST-04) — ✅ B4 completado.
 5. **Frontend**: F0 ✅, FE-02 ✅ (ADR-0004), F1 ✅ (cliente API + auth BFF), F2 ✅ (shell + sistema de diseño, ADR-0005), F3 ✅ (categorías UI, verificada E2E), F4 ✅ (movimientos UI, verificada E2E) F5 ✅ implementada, verificada visualmente y con tests automatizados propios según ADR-0006, y F7 ✅ endurecimiento (a11y, errores, headers/CSP base, CI y tests de flujos críticos).
 6. **Saldos e historial de cuentas** (B5.1, ADR-0008) — ✅ B5.1 cerrada el 2026-12-18: backend, frontend y E2E con backend real y BD aislada/desechable verificados (saldo inicial, saldo derivado, historial mensual, `/accounts`, transferencias entre cuentas propias y exclusión de resúmenes).
-7. **Presupuestos y recurrentes** (B6, ADR-0009 aceptado el 2026-12-18): implementación pendiente (backend/API, migración y tests; UI posterior).
+7. **Presupuestos y recurrentes** (B6, ADR-0009 aceptado el 2026-12-18) — ✅ backend/API, migración `c4a8e2f19b70` y tests completados el 2026-12-18 (130 tests y Ruff en verde); UI de presupuestos/recurrentes diferida a una fase posterior.
 8. **IA** (B7) cuando el dominio financiero esté estable.
 9. Actualizar `architecture.md`, este `status.md` y los ADR a medida que avance.
 

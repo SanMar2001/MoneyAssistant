@@ -10,6 +10,7 @@ from backend.exceptions.category import (
 )
 from backend.models.category import Category
 from backend.models.movement import Movement
+from backend.models.recurring_movement import RecurringMovement
 from backend.schemas.category import CategoryCreate, CategoryUpdate
 
 
@@ -94,7 +95,15 @@ async def delete_category(
         .where(Movement.category_id == category_id)
         .limit(1)
     )
-    if referenced is not None:
+    active_template = await db.scalar(
+        select(RecurringMovement.id)
+        .where(
+            RecurringMovement.category_id == category_id,
+            RecurringMovement.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    if referenced is not None or active_template is not None:
         raise CategoryHasMovementsError
 
     await db.delete(category)

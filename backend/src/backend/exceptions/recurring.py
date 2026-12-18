@@ -1,0 +1,2 @@
+class InvalidRecurringMovementError(Exception):
+    pass

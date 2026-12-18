@@ -19,8 +19,8 @@ flowchart TD
     Client["HTTP client / API docs"]
     UI["Next.js app<br/>frontend/ (F0–F5 + accounts/transfers: shell + auth + categories + movements + dashboard)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
-    Auth["Auth, user, category, movement & account routers"]
-    Services["User, category, movement & account services"]
+    Auth["Auth, user, category, movement, account, budget & recurring routers"]
+    Services["User, category, movement, account, budget & recurring services"]
     ORM["SQLAlchemy async models"]
     DB[("PostgreSQL")]
     Migrations["Alembic"]
@@ -100,11 +100,13 @@ HTTP boundary:
 - Translate domain/service outcomes into appropriate HTTP status codes.
 - Do not embed multi-step business rules or direct model inference here.
 
-Current routers: `auth.py`, `users.py`, `categories.py`, `accounts.py`, `movements.py`.
-Category, account and movement create/list/update/delete routes (movement
-delete is soft) are scoped to the authenticated owner. Category, account and
-movement create/update validate request bodies with Pydantic; ownership and
-money rules stay in the services.
+Current routers: `auth.py`, `users.py`, `categories.py`, `accounts.py`,
+`movements.py`, `budgets.py`, `recurring_movements.py`.
+Category, account, movement, budget and recurring-template routes (movement
+delete is soft; recurring deactivation may soft-delete the template) are scoped
+to the authenticated owner. Create/update routes validate request bodies with
+Pydantic; ownership and money rules stay in the services. Recurring templates
+also expose the explicit `POST /recurring-movements/generate` action.
 
 ### `api/dependencies.py`
 
@@ -131,6 +133,8 @@ Current models:
 - `Category`
 - `Account`
 - `Movement`
+- `Budget`
+- `RecurringMovement`
 
 Ownership, category scoping, money representation, event dates, and soft-delete
 are implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
@@ -172,6 +176,20 @@ distinct, no category); type cannot change to/from `transfer`; `summarize_moveme
 explicitly excludes transfers and returns the actor's balance, totals per
 category, and monthly totals within an optional inclusive `date_from`/`date_to`
 range, summing `NUMERIC` in PostgreSQL and serializing money as decimal strings.
+`budget_service.py` handles owner-scoped monthly budgets keyed by category and
+`YYYY-MM`: `amount` is normalized with `Decimal`/`ROUND_HALF_UP`, `spent` is
+derived from active expense movements in that category/month (income, transfers
+and soft-deleted rows excluded), `remaining = amount - spent` may be negative,
+duplicates return 409, and category deletion cascades budgets.
+`recurring_service.py` handles owner-scoped monthly income/expense templates:
+schedule/type are immutable after creation, `start_date` day is clamped to the
+last day of shorter months, deactivation soft-deletes templates that already
+have generated movements, and `generate_due_movements` materializes missing
+occurrences through `min(end_date, today)` using a unique
+`(recurring_movement_id, scheduled_occurrence_date)` constraint plus
+`ON CONFLICT DO NOTHING` so repeated or concurrent requests never duplicate an
+occurrence. Soft-deleted or edited generated movements stay materialized and
+are not recreated; active templates block category/account deletion with 409.
 Keep transaction boundaries and domain validation explicit.
 
 ### `exceptions/`
@@ -198,6 +216,11 @@ Migration chain currently includes:
 6. `9b2e4d7a1c63_add_account_balances_and_transfers` (B5.1 `opening_balance`,
    nullable `category_id`, `transfer_account_id`, composite FK and shape
    CHECKs, PostgreSQL enum `movementtype` gains `transfer`)
+7. `c4a8e2f19b70_add_budgets_and_recurring_movements` (B6 `budgets`,
+   `recurring_movements`, `movements.recurring_movement_id` and
+   `scheduled_occurrence_date` with composite owner FK, shape CHECK and unique
+   occurrence constraint, plus `uq_categories_id_user_id`; guarded downgrade
+   when budget/recurring data exists)
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 
@@ -243,6 +266,24 @@ returns the actor's balance, per-category totals, and monthly totals, optionally
 filtered by inclusive `date_from`/`date_to`; soft-deleted movements and
 transfers are excluded and an inverted range returns 422.
 
+Budget routes (`/budgets`) require any authenticated user and stay
+owner-scoped. `GET /budgets/` and `GET /budgets/{id}` return derived
+`spent`/`remaining`/`currency`; `POST`/`PATCH` validate period, amount and
+category ownership (`422`), return `409` on duplicate category/period and `404`
+for missing/foreign IDs; `DELETE` removes the budget. Budget rows cascade when
+an otherwise unused category is deleted.
+
+Recurring-template routes (`/recurring-movements`) require any authenticated
+user and stay owner-scoped. `GET/POST/GET/{id}/PATCH/{id}/DELETE` manage monthly
+income/expense templates (`transfer` and invalid schedules/amounts/foreign
+references → `422`; missing/foreign/deactivated → `404`); `PATCH` cannot change
+`type`/`start_date`. `POST /recurring-movements/generate` explicitly creates
+missing due occurrences through `min(end_date, today)` and returns
+`generated_count` plus the newly created movements. Generated movements expose
+`recurring_movement_id`/`scheduled_occurrence_date` and remain materialized
+after edits or soft-deletion. Category/account deletion returns `409` while
+referenced by an active template or any movement.
+
 Remaining gaps:
 - Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
 - Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
@@ -272,7 +313,7 @@ Accepted decisions:
 - **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. B5 implements owner-scoped accounts, provisions Efectivo for new/existing users, backfills legacy movements, and provides account-linked movement CRUD/UI. PostgreSQL migration/API suites pass and the user confirmed the portal flow on 2026-12-14. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included.
 - **Account balances and transfers:** [ADR-0008](decisions/0008-account-balances-and-transfers.md) (accepted 2026-12-17) defines an editable opening balance, a derived per-account balance and monthly history, and `transfer` movements between the owner's own accounts that stay out of income/expense summaries. It supersedes ADR-0007's deferral of balances and transfers; phase B5.1 implements it. Persistence, backend services/API and frontend are in place (migration `9b2e4d7a1c63`: `accounts.opening_balance`, nullable `movements.category_id`, `transfer_account_id`, composite FK, shape CHECKs and enum `transfer`; account balance/history/PATCH/DELETE routes; transfer validation and explicit summary exclusion; `/accounts` UI and transfer option in `/movements`). E2E verification passed on 2026-12-18 against a real backend with an isolated/disposable database migrated to `9b2e4d7a1c63`, which was removed afterwards.
 - **Monthly dashboard:** [ADR-0006](decisions/0006-dashboard-monthly-summary.md) defines the F5 scope and month navigation over backend summaries.
-- **Budgets and recurring movements:** [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md) (accepted 2026-12-18) defines explicit monthly category budgets with derived `spent`/`remaining` (transfers excluded) and monthly income/expense recurring templates with explicit, idempotent materialization keyed by template plus scheduled occurrence date. B6 implementation (backend/API, migration, tests) is pending; UI is a later phase.
+- **Budgets and recurring movements:** [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md) (accepted and implemented in backend/API on 2026-12-18) defines explicit monthly category budgets with derived `spent`/`remaining` (transfers excluded) and monthly income/expense recurring templates with explicit, idempotent materialization keyed by template plus scheduled occurrence date. Migration `c4a8e2f19b70`, models/services/routes and PostgreSQL tests are in place; frontend budget/recurring UI is a later phase.
 
 Still open:
 
@@ -515,7 +556,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
-- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; B6 implementation pending, UI later).
+- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted and backend/API implemented 2026-12-18; UI later).
 
 Still to record when decided:
 

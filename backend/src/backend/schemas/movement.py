@@ -109,6 +109,8 @@ class MovementResponse(BaseModel):
     currency: str
     occurred_at: date
     created_at: datetime
+    recurring_movement_id: UUID | None = None
+    scheduled_occurrence_date: date | None = None
 
     model_config = {
         "from_attributes": True,

@@ -29,7 +29,7 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Owner-scoped summaries (`GET /movements/summary`): balance, totals per category, and monthly totals, with optional inclusive date filters; soft-deleted movements and transfers excluded and money serialized as exact strings.
 - PostgreSQL migration enforcing `ON DELETE RESTRICT` on `movements.category_id`.
 - SQLAlchemy async database setup.
-- Alembic migrations for users, categories, and movements (including ownership/money/date/audit and the category FK delete rule).
+- Alembic migrations for users, categories, movements, accounts, budgets, and recurring movements (including ownership/money/date/audit, the category FK delete rule, balances/transfers, and B6 constraints).
 - PostgreSQL development service via Docker Compose.
 - Initial Category and Movement ORM models.
 - Minimal Next.js (App Router + TypeScript) frontend with lint and tests.
@@ -39,6 +39,7 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Movements UI (F4/B5.1): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation, client-side date/category/type filters (the backend list route has no filters or pagination), account selection and `Transferencia`/`transfer` between the owner's own accounts (no category, immutable type on edit).
 - Accounts UI (B5.1, ADR-0008): `/accounts` lists opening/current balances exactly as returned by the backend, creates accounts with optional opening balance, renames/edits opening balance, deletes with confirmation (default/in-use 409 handled distinctly) and renders monthly balance history from `by_period` with account selection and empty/error/loading states.
 - Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006).
+- Budgets and recurring movements API (B6, ADR-0009): owner-scoped `/budgets` CRUD with derived `spent`/`remaining` per category/month and `/recurring-movements` monthly income/expense template CRUD, deactivation, and explicit idempotent `POST /recurring-movements/generate`. UI is deferred to a later frontend phase.
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -49,9 +50,10 @@ Account balances, balance history and transfers between own accounts
 implemented in backend services/API (migration `9b2e4d7a1c63`) and frontend
 (`/accounts` and the transfer option in `/movements`) and E2E-verified against
 a real backend with an isolated/disposable migrated database (2026-12-18).
-Budgets and monthly recurring movements are designed in
-[ADR-0009](docs/decisions/0009-budgets-and-recurring-transactions.md) but B6
-backend implementation is still pending, as is AI tooling; do not treat the
+Budgets and monthly recurring movements
+([ADR-0009](docs/decisions/0009-budgets-and-recurring-transactions.md)) are
+implemented in backend services/API with migration `c4a8e2f19b70` and PostgreSQL
+tests; their frontend UI and AI tooling are still pending. Do not treat the
 current API as production-ready or expose it to an untrusted network.
 
 ## Repository layout
@@ -108,7 +110,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, and monthly dashboard UI are implemented; budget and recurring UI is deferred. Client-state approach remains undecided and can stay native until a concrete need appears.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -189,7 +191,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, and B4 summary ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, and B6 budgets/recurring ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
 
 ```bash
 cd backend
@@ -197,7 +199,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Last verified: `113 passed` and `All checks passed!` (2026-12-18, B5.1 closure). PostgreSQL must be running; the suite does not use the development database.
+Last verified: `130 passed` and `All checks passed!` (2026-12-18, B6 backend closure). PostgreSQL must be running; the suite does not use the development database.
 
 ### Frontend
 
@@ -267,17 +269,28 @@ This is a description of routes found in the current code, not a promise of stab
 | POST | `/categories/` | Create a category for the authenticated user; 201 |
 | GET | `/categories/` | List only the authenticated user's categories; 200 |
 | PATCH | `/categories/{category_id}` | Rename the authenticated user's category; 200; missing/foreign → 404, duplicate → 409 |
-| DELETE | `/categories/{category_id}` | Delete an empty category; 200; missing/foreign → 404, has movements → 409 |
+| DELETE | `/categories/{category_id}` | Delete an empty category (budgets cascade); 200; missing/foreign → 404, has movements or an active recurring template → 409 |
 | GET | `/accounts/` | List the authenticated user's accounts with exact `opening_balance` and derived `balance`; 200 |
 | POST | `/accounts/` | Create an account for the authenticated user; optional `opening_balance`; 201; duplicate name → 409; invalid → 422 |
 | PATCH | `/accounts/{account_id}` | Rename and/or edit opening balance; 200; missing/foreign → 404, duplicate → 409, null/invalid → 422 |
-| DELETE | `/accounts/{account_id}` | Delete an empty non-default account; 200; missing/foreign → 404; default or referenced by movements → 409 |
+| DELETE | `/accounts/{account_id}` | Delete an empty non-default account; 200; missing/foreign → 404; default, referenced by movements or by an active recurring template → 409 |
 | GET | `/accounts/{account_id}/balance-history` | Derived closing balance per `YYYY-MM` plus balance as of `date_to`; optional inclusive `date_from`/`date_to`; missing/foreign → 404; inverted range → 422 |
 | POST | `/movements/` | Create an income/expense or `transfer` for the authenticated user; 201; foreign/unknown category/account or invalid transfer → 422; invalid money/currency/date → 422 |
 | GET | `/movements/` | List the authenticated user's non-deleted movements; 200; order `occurred_at DESC, created_at DESC` |
 | GET | `/movements/summary` | Balance, per-category and monthly totals for the authenticated user; excludes transfers and soft-deleted rows; optional inclusive `date_from`/`date_to`; 200; inverted range → 422 |
 | PATCH | `/movements/{movement_id}` | Partially update the authenticated user's movement; type cannot change to/from `transfer`; 200; missing/foreign/soft-deleted → 404 |
 | DELETE | `/movements/{movement_id}` | Soft delete (`deleted_at`), never hard delete; 200; missing/foreign/soft-deleted → 404 |
+| GET | `/budgets/` | List the authenticated user's monthly budgets with derived `spent`/`remaining`; 200 |
+| POST | `/budgets/` | Create an explicit category/month budget; 201; duplicate category/period → 409; foreign/unknown category or invalid period/amount → 422 |
+| GET | `/budgets/{budget_id}` | Fetch one owned budget with derived progress; 200; missing/foreign → 404 |
+| PATCH | `/budgets/{budget_id}` | Update amount/category/period; 200; missing/foreign → 404; duplicate → 409; invalid/null → 422 |
+| DELETE | `/budgets/{budget_id}` | Delete a budget; 200; missing/foreign → 404 |
+| GET | `/recurring-movements/` | List the authenticated user's active recurring templates; 200 |
+| POST | `/recurring-movements/` | Create a monthly income/expense recurring template; 201; transfer/foreign or unknown refs/invalid dates or amounts → 422 |
+| GET | `/recurring-movements/{recurring_id}` | Fetch one active owned template; 200; missing/foreign/deactivated → 404 |
+| PATCH | `/recurring-movements/{recurring_id}` | Update mutable template fields (schedule/type immutable); 200; missing/foreign/deactivated → 404; invalid → 422 |
+| DELETE | `/recurring-movements/{recurring_id}` | Deactivate template without removing generated movements; 200; missing/foreign/deactivated → 404 |
+| POST | `/recurring-movements/generate` | Explicitly materialize due occurrences through `min(end_date, today)` idempotently; 200 with `generated_count` and created movements |
 
 Login failures use real HTTP 401. Admin routes require authentication and the ADMIN role. `DELETE /users/{user_id}` is a soft deactivation per ADR-0001. Category and movement routes require any authenticated user (admins see only their own rows) and never accept or return `user_id`. Movement responses serialize `amount` as an exact JSON string (two decimals), not a binary float.
 
@@ -286,7 +299,9 @@ Login failures use real HTTP 401. Admin routes require authentication and the AD
 - **User:** UUID, optional full name, unique email, password hash, role, created timestamp, active flag.
 - **Category:** UUID, owner (`user_id`), and name; unique per owner (`user_id`, `name`).
 - **Account:** UUID, owner (`user_id`), name (unique per owner), default flag, `opening_balance` (`NUMERIC(14,2)`); `balance` is derived from non-deleted movements, never stored.
-- **Movement:** UUID, owner (`user_id`), income/expense/transfer type, nullable category reference, account reference, nullable transfer destination account reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`. Transfers have source/destination accounts, no category, and are excluded from summaries.
+- **Movement:** UUID, owner (`user_id`), income/expense/transfer type, nullable category reference, account reference, nullable transfer destination account reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`. Transfers have source/destination accounts, no category, and are excluded from summaries. Recurring-generated movements also carry `recurring_movement_id` and `scheduled_occurrence_date` (unique together, both null for ordinary movements).
+- **Budget:** UUID, owner (`user_id`), category reference, `period` (`YYYY-MM`), positive `amount` (`NUMERIC(14,2)`), unique per owner/category/period; `spent`/`remaining` are derived, never stored. Category deletion cascades budgets.
+- **RecurringMovement:** UUID, owner (`user_id`), income/expense type, category and account references, positive `amount` (`NUMERIC(14,2)`), optional description, `start_date`, optional `end_date`, and nullable `deleted_at`; monthly schedule with `start_date` day clamped to shorter months.
 
 Ownership, category scoping, money/dates/audit, and soft-delete follow
 [ADR-0001](docs/decisions/0001-movement-ownership-and-categories.md) and

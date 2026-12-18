@@ -14,6 +14,7 @@ from backend.exceptions.account import (
 )
 from backend.models.account import Account
 from backend.models.movement import Movement, MovementType
+from backend.models.recurring_movement import RecurringMovement
 from backend.schemas.account import (
     AccountBalanceHistory,
     AccountCreate,
@@ -164,7 +165,15 @@ async def delete_account(db: AsyncSession, user_id: UUID, account_id: UUID) -> b
         )
         .limit(1)
     )
-    if referenced is not None:
+    active_template = await db.scalar(
+        select(RecurringMovement.id)
+        .where(
+            RecurringMovement.account_id == account_id,
+            RecurringMovement.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    if referenced is not None or active_template is not None:
         raise AccountHasMovementsError
 
     await db.delete(account)
