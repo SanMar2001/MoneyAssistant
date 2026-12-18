@@ -23,15 +23,33 @@ export interface Account {
   id: string;
   name: string;
   is_default: boolean;
+  opening_balance: string;
+  balance: string;
 }
 
-export type MovementType = "income" | "expense";
+export interface BalanceHistoryPoint {
+  period: string;
+  balance: string;
+}
+
+export interface AccountBalanceHistory {
+  account_id: string;
+  currency: string;
+  opening_balance: string;
+  balance: string;
+  date_from: string | null;
+  date_to: string | null;
+  by_period: BalanceHistoryPoint[];
+}
+
+export type MovementType = "income" | "expense" | "transfer";
 
 export interface Movement {
   id: string;
   type: MovementType;
-  category_id: string;
+  category_id: string | null;
   account_id: string;
+  transfer_account_id: string | null;
   description: string | null;
   amount: string;
   currency: string;
@@ -42,8 +60,9 @@ export interface Movement {
 // Fields the movements form sends; the amount stays an exact decimal string.
 export interface MovementInput {
   type: MovementType;
-  category_id: string;
+  category_id: string | null;
   account_id: string;
+  transfer_account_id: string | null;
   amount: string;
   occurred_at: string;
   description: string | null;

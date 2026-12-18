@@ -66,7 +66,7 @@ export default async function MovementsPage() {
 
   return (
     <Page
-      description="Record incomes and expenses. Only you can see and change them."
+      description="Record incomes, expenses and transfers. Only you can see and change them."
       title="Movements"
     >
       <MovementsManager

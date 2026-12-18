@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, Category, Movement } from "@/lib/api/types";
@@ -16,13 +23,27 @@ vi.mock("next/navigation", () => ({
 
 const food: Category = { id: "cat-food", name: "Food" };
 const salary: Category = { id: "cat-salary", name: "Salary" };
-const cash: Account = { id: "cash-account", name: "Efectivo", is_default: true };
+const cash: Account = {
+  id: "cash-account",
+  name: "Efectivo",
+  is_default: true,
+  opening_balance: "0.00",
+  balance: "987.50",
+};
+const bank: Account = {
+  id: "bank-account",
+  name: "Bank",
+  is_default: false,
+  opening_balance: "100.00",
+  balance: "100.00",
+};
 
 const expense: Movement = {
   id: "mov-1",
   type: "expense",
   category_id: food.id,
   account_id: cash.id,
+  transfer_account_id: null,
   description: "Lunch",
   amount: "12.50",
   currency: "COP",
@@ -35,6 +56,7 @@ const income: Movement = {
   type: "income",
   category_id: salary.id,
   account_id: cash.id,
+  transfer_account_id: null,
   description: null,
   amount: "1000.00",
   currency: "COP",
@@ -42,18 +64,33 @@ const income: Movement = {
   created_at: "2026-12-14T09:00:00Z",
 };
 
+const transfer: Movement = {
+  id: "mov-3",
+  type: "transfer",
+  category_id: null,
+  account_id: cash.id,
+  transfer_account_id: bank.id,
+  description: "ATM",
+  amount: "50.00",
+  currency: "COP",
+  occurred_at: "2026-12-12",
+  created_at: "2026-12-12T08:00:00Z",
+};
+
 const DEFAULT_DATE = "2026-12-14";
 
 function renderManager({
+  accounts = [cash, bank],
   categories = [food, salary],
   movements = [expense, income],
 }: {
+  accounts?: Account[];
   categories?: Category[];
   movements?: Movement[];
 } = {}) {
   render(
     <MovementsManager
-      accounts={[cash]}
+      accounts={accounts}
       categories={categories}
       defaultDate={DEFAULT_DATE}
       movements={movements}
@@ -186,6 +223,7 @@ describe("MovementsManager", () => {
       type: "income",
       category_id: food.id,
       account_id: cash.id,
+      transfer_account_id: null,
       amount: "12.50",
       occurred_at: DEFAULT_DATE,
       description: "Lunch",
@@ -194,23 +232,209 @@ describe("MovementsManager", () => {
     expect(screen.getByLabelText("Amount")).toHaveValue("");
   });
 
-  it("creates an additional account through the same-origin route", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      Response.json({ account: { id: "bank-1", name: "Bank", is_default: false } }, { status: 201 }),
-    );
+  it("links to accounts instead of duplicating account management", () => {
+    renderManager({ movements: [] });
+
+    expect(screen.queryByLabelText("New account")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Manage accounts" }),
+    ).toHaveAttribute("href", "/accounts");
+  });
+
+  it("links to accounts when the owner has no accounts", () => {
+    renderManager({ accounts: [], movements: [] });
+
+    expect(screen.getByText("No accounts yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Manage accounts" }),
+    ).toHaveAttribute("href", "/accounts");
+    expect(
+      screen.queryByRole("button", { name: "Add movement" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("creates a transfer with no category and distinct accounts", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ movement: transfer }, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
     renderManager({ movements: [] });
-    fireEvent.change(screen.getByLabelText("New account"), {
-      target: { value: "  Bank  " },
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "transfer" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
 
-    await waitFor(() => expect(navigation.refresh).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith("/api/accounts", expect.objectContaining({
-      method: "POST",
-      body: JSON.stringify({ name: "Bank" }),
-    }));
+    expect(screen.queryByLabelText("Category")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("From account")).toHaveValue(cash.id);
+    expect(screen.getByLabelText("To account")).toHaveValue(bank.id);
+
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "expense" },
+    });
+    expect(screen.getByLabelText("Category")).toHaveValue(food.id);
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "transfer" },
+    });
+
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: " 25.00 " },
+    });
+    fireEvent.change(screen.getByLabelText("Description (optional)"), {
+      target: { value: "  ATM  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add movement" }));
+
+    await waitFor(() => {
+      expect(navigation.refresh).toHaveBeenCalledOnce();
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/movements");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({
+      type: "transfer",
+      category_id: null,
+      account_id: cash.id,
+      transfer_account_id: bank.id,
+      amount: "25.00",
+      occurred_at: DEFAULT_DATE,
+      description: "ATM",
+    });
+  });
+
+  it("validates a transfer amount and distinct selected accounts locally", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderManager();
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "transfer" },
+    });
+    fireEvent.change(screen.getByLabelText("To account"), {
+      target: { value: cash.id },
+    });
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "1.234" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add movement" }));
+
+    expect(
+      screen.getByText("Choose two different accounts."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Use at most 2 decimal places.")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("To account"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "12.50" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add movement" }));
+
+    expect(
+      screen.getByText("Choose a destination account."),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lists transfers with origin and destination and no category", () => {
+    renderManager({ movements: [transfer] });
+
+    expect(screen.getByText("Transfer · Efectivo → Bank")).toBeInTheDocument();
+    expect(screen.getByText("50.00 COP")).toBeInTheDocument();
+    expect(screen.queryByText("Expense · Food")).not.toBeInTheDocument();
+  });
+
+  it("edits a transfer without changing its type", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ movement: { ...transfer, amount: "75.00" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderManager({ movements: [transfer] });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit Efectivo to Bank 50.00 on 2026-12-12",
+      }),
+    );
+
+    expect(screen.getByText("Edit movement")).toBeInTheDocument();
+    const typeField = screen.getByLabelText("Type");
+    expect(typeField).toHaveValue("transfer");
+    expect(typeField).toBeDisabled();
+    expect(screen.queryByLabelText("Category")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("From account")).toHaveValue(cash.id);
+    expect(screen.getByLabelText("To account")).toHaveValue(bank.id);
+
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "75.00" },
+    });
+    fireEvent.change(screen.getByLabelText("From account"), {
+      target: { value: bank.id },
+    });
+    fireEvent.change(screen.getByLabelText("To account"), {
+      target: { value: cash.id },
+    });
+    fireEvent.change(screen.getByLabelText("Date"), {
+      target: { value: "2026-12-13" },
+    });
+    fireEvent.change(screen.getByLabelText("Description (optional)"), {
+      target: { value: "Transfer to cash" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(navigation.refresh).toHaveBeenCalledOnce();
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/movements/mov-3");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({
+      type: "transfer",
+      category_id: null,
+      account_id: bank.id,
+      transfer_account_id: cash.id,
+      amount: "75.00",
+      occurred_at: "2026-12-13",
+      description: "Transfer to cash",
+    });
+  });
+
+  it("does not allow changing an income or expense into a transfer", () => {
+    renderManager();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit Food 12.50 on 2026-12-10",
+      }),
+    );
+
+    const typeField = screen.getByLabelText("Type");
+    expect(typeField).toHaveValue("expense");
+    expect(
+      within(typeField).queryByRole("option", { name: "Transfer" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("filters transfers by type without matching category filters", () => {
+    renderManager({ movements: [expense, transfer] });
+
+    fireEvent.change(screen.getByLabelText("Filter by type"), {
+      target: { value: "transfer" },
+    });
+    expect(screen.getByText("Transfer · Efectivo → Bank")).toBeInTheDocument();
+    expect(screen.queryByText("Expense · Food")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter by type"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter by category"), {
+      target: { value: food.id },
+    });
+    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Transfer · Efectivo → Bank"),
+    ).not.toBeInTheDocument();
   });
 
   it("edits a movement, focusing the first field", async () => {

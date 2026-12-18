@@ -37,7 +37,13 @@ import MovementsPage from "./page";
 beforeEach(() => {
   mocks.getSessionToken.mockReset().mockResolvedValue("token-123");
   mocks.listAccounts.mockReset().mockResolvedValue([
-    { id: "a1", name: "Efectivo", is_default: true },
+    {
+      id: "a1",
+      name: "Efectivo",
+      is_default: true,
+      opening_balance: "0.00",
+      balance: "0.00",
+    },
   ]);
   mocks.listCategories.mockReset().mockResolvedValue([
     { id: "c1", name: "Comida" },
@@ -69,6 +75,17 @@ describe("MovementsPage", () => {
       "href",
       "/categories",
     );
+  });
+
+  it("links to accounts when the owner has no accounts", async () => {
+    mocks.listAccounts.mockResolvedValue([]);
+
+    render(await MovementsPage());
+
+    expect(screen.getByText("No accounts yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Manage accounts" }),
+    ).toHaveAttribute("href", "/accounts");
   });
 
   it("redirects to login without a session and to expiry on 401", async () => {

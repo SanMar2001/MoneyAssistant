@@ -35,7 +35,16 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 type FormErrors = Partial<
-  Record<"type" | "category" | "account" | "amount" | "date" | "description", string>
+  Record<
+    | "type"
+    | "category"
+    | "account"
+    | "transferAccount"
+    | "amount"
+    | "date"
+    | "description",
+    string
+  >
 >;
 
 function messageFor(result: Extract<ApiResult, { ok: false }>): string {
@@ -65,19 +74,31 @@ function validateForm(
   type: MovementType,
   categoryId: string,
   accountId: string,
+  transferAccountId: string,
   amount: string,
   date: string,
   description: string,
 ): FormErrors {
   const errors: FormErrors = {};
-  if (type !== "income" && type !== "expense") {
+  if (type !== "income" && type !== "expense" && type !== "transfer") {
     errors.type = "Choose a type.";
   }
-  if (!categoryId) {
-    errors.category = "Choose a category.";
-  }
-  if (!accountId) {
-    errors.account = "Choose an account.";
+  if (type === "transfer") {
+    if (!accountId) {
+      errors.account = "Choose a source account.";
+    }
+    if (!transferAccountId) {
+      errors.transferAccount = "Choose a destination account.";
+    } else if (transferAccountId === accountId) {
+      errors.transferAccount = "Choose two different accounts.";
+    }
+  } else {
+    if (!categoryId) {
+      errors.category = "Choose a category.";
+    }
+    if (!accountId) {
+      errors.account = "Choose an account.";
+    }
   }
   const amountMessage = amountError(amount);
   if (amountMessage) {
@@ -85,6 +106,8 @@ function validateForm(
   }
   if (!date) {
     errors.date = "Choose a date.";
+  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    errors.date = "Use a date in YYYY-MM-DD format.";
   }
   if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Use at most ${MAX_DESCRIPTION_LENGTH} characters.`;
@@ -108,14 +131,16 @@ export function MovementsManager({
   const router = useRouter();
   const firstCategoryId = categories[0]?.id ?? "";
   const firstAccountId = accounts[0]?.id ?? "";
+  const firstTransferAccountId =
+    accounts.find((account) => account.id !== firstAccountId)?.id ?? "";
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [type, setType] = useState<MovementType>("income");
   const [categoryId, setCategoryId] = useState(firstCategoryId);
   const [accountId, setAccountId] = useState(firstAccountId);
-  const [newAccountName, setNewAccountName] = useState("");
-  const [accountError, setAccountError] = useState<string | null>(null);
-  const [savingAccount, setSavingAccount] = useState(false);
+  const [transferAccountId, setTransferAccountId] = useState(
+    firstTransferAccountId,
+  );
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [description, setDescription] = useState("");
@@ -152,6 +177,7 @@ export function MovementsManager({
     setType("income");
     setCategoryId(firstCategoryId);
     setAccountId(firstAccountId);
+    setTransferAccountId(firstTransferAccountId);
     setAmount("");
     setDate(defaultDate);
     setDescription("");
@@ -160,15 +186,26 @@ export function MovementsManager({
   }
 
   function startEdit(movement: Movement) {
+    const nextAccountId = accounts.some(
+      (account) => account.id === movement.account_id,
+    )
+      ? movement.account_id
+      : firstAccountId;
     setEditingId(movement.id);
     setType(movement.type);
     setCategoryId(
-      categoryNames.has(movement.category_id)
+      movement.category_id && categoryNames.has(movement.category_id)
         ? movement.category_id
         : firstCategoryId,
     );
-    setAccountId(accounts.some((account) => account.id === movement.account_id)
-      ? movement.account_id : firstAccountId);
+    setAccountId(nextAccountId);
+    setTransferAccountId(
+      movement.type === "transfer" &&
+        movement.transfer_account_id &&
+        accounts.some((account) => account.id === movement.transfer_account_id)
+        ? movement.transfer_account_id
+        : accounts.find((account) => account.id !== nextAccountId)?.id ?? "",
+    );
     setAmount(movement.amount);
     setDate(movement.occurred_at);
     setDescription(movement.description ?? "");
@@ -178,27 +215,68 @@ export function MovementsManager({
     setDeleteError(null);
   }
 
+  function handleTypeChange(nextType: MovementType) {
+    setType(nextType);
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next.type;
+      delete next.category;
+      delete next.transferAccount;
+      return next;
+    });
+    if (nextType === "transfer") {
+      setCategoryId("");
+      if (!transferAccountId || transferAccountId === accountId) {
+        setTransferAccountId(
+          accounts.find((account) => account.id !== accountId)?.id ?? "",
+        );
+      }
+    } else if (!categoryId) {
+      setCategoryId(firstCategoryId);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) {
       return;
     }
 
-    const errors = validateForm(type, categoryId, accountId, amount, date, description);
+    const errors = validateForm(
+      type,
+      categoryId,
+      accountId,
+      transferAccountId,
+      amount,
+      date,
+      description,
+    );
     setFieldErrors(errors);
     setFormError(null);
     if (Object.keys(errors).length > 0) {
       return;
     }
 
-    const input: MovementInput = {
-      type,
-      category_id: categoryId,
-      account_id: accountId,
-      amount: amount.trim(),
-      occurred_at: date,
-      description: description.trim() || null,
-    };
+    const input: MovementInput =
+      type === "transfer"
+        ? {
+            type,
+            category_id: null,
+            account_id: accountId,
+            transfer_account_id: transferAccountId,
+            amount: amount.trim(),
+            occurred_at: date,
+            description: description.trim() || null,
+          }
+        : {
+            type,
+            category_id: categoryId,
+            account_id: accountId,
+            transfer_account_id: null,
+            amount: amount.trim(),
+            occurred_at: date,
+            description: description.trim() || null,
+          };
 
     setSaving(true);
     const result = await callApi(
@@ -217,26 +295,6 @@ export function MovementsManager({
       return;
     }
     resetForm();
-    router.refresh();
-  }
-
-  async function handleCreateAccount(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = newAccountName.trim();
-    if (!name || name.length > 100 || savingAccount) {
-      setAccountError("Use an account name from 1 to 100 characters.");
-      return;
-    }
-    setSavingAccount(true);
-    const result = await callApi("/api/accounts", "POST", { name });
-    setSavingAccount(false);
-    if (handleExpired(result)) return;
-    if (!result.ok) {
-      setAccountError(messageFor(result));
-      return;
-    }
-    setNewAccountName("");
-    setAccountError(null);
     router.refresh();
   }
 
@@ -285,6 +343,26 @@ export function MovementsManager({
     );
   }
 
+  if (accounts.length === 0) {
+    return (
+      <EmptyState
+        description={
+          <>
+            You need at least one account before recording movements.{" "}
+            <Link
+              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              href="/accounts"
+            >
+              Manage accounts
+            </Link>
+            .
+          </>
+        }
+        title="No accounts yet"
+      />
+    );
+  }
+
   const filtersActive = Boolean(
     filterFrom || filterTo || filterCategory || filterType,
   );
@@ -311,18 +389,11 @@ export function MovementsManager({
     setFilterType("");
   }
 
+  const isTransfer = type === "transfer";
+  const editingTransfer = editingId !== null && type === "transfer";
+
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="accounts-heading" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold" id="accounts-heading">Accounts</h2>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Efectivo is your default account. Add bank accounts as needed.</p>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={handleCreateAccount}>
-          <TextField id="new-account-name" label="New account" maxLength={100}
-            onChange={(event) => setNewAccountName(event.target.value)} value={newAccountName} />
-          <Button disabled={savingAccount} type="submit">{savingAccount ? "Saving…" : "Add account"}</Button>
-        </form>
-        {accountError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{accountError}</p> : null}
-      </section>
       <section
         aria-labelledby="movement-form-heading"
         className="flex flex-col gap-3"
@@ -339,22 +410,40 @@ export function MovementsManager({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField
               autoFocus={editingId !== null}
+              disabled={editingTransfer}
               error={fieldErrors.type}
+              hint={
+                editingTransfer
+                  ? "Transfer type cannot be changed."
+                  : undefined
+              }
               id="movement-type"
               label="Type"
               name="type"
               onChange={(event) =>
-                setType(event.target.value as MovementType)
+                handleTypeChange(event.target.value as MovementType)
               }
               value={type}
             >
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
+              {editingTransfer ? (
+                <option value="transfer">Transfer</option>
+              ) : editingId ? (
+                <>
+                  <option value="income">Income</option>
+                  <option value="expense">Expense</option>
+                </>
+              ) : (
+                <>
+                  <option value="income">Income</option>
+                  <option value="expense">Expense</option>
+                  <option value="transfer">Transfer</option>
+                </>
+              )}
             </SelectField>
             <SelectField
               error={fieldErrors.account}
               id="movement-account"
-              label="Account"
+              label={isTransfer ? "From account" : "Account"}
               name="account_id"
               onChange={(event) => setAccountId(event.target.value)}
               value={accountId}
@@ -365,20 +454,41 @@ export function MovementsManager({
                 </option>
               ))}
             </SelectField>
-            <SelectField
-              error={fieldErrors.category}
-              id="movement-category"
-              label="Category"
-              name="category_id"
-              onChange={(event) => setCategoryId(event.target.value)}
-              value={categoryId}
-            >
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </SelectField>
+            {isTransfer ? (
+              <SelectField
+                error={fieldErrors.transferAccount}
+                id="movement-transfer-account"
+                label="To account"
+                name="transfer_account_id"
+                onChange={(event) =>
+                  setTransferAccountId(event.target.value)
+                }
+                value={transferAccountId}
+              >
+                <option value="">Choose an account</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                    {account.is_default ? " (default)" : ""}
+                  </option>
+                ))}
+              </SelectField>
+            ) : (
+              <SelectField
+                error={fieldErrors.category}
+                id="movement-category"
+                label="Category"
+                name="category_id"
+                onChange={(event) => setCategoryId(event.target.value)}
+                value={categoryId}
+              >
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
             <TextField
               error={fieldErrors.amount}
               hint="Exact decimal, up to 2 places. Currency: COP."
@@ -408,6 +518,16 @@ export function MovementsManager({
             onChange={(event) => setDescription(event.target.value)}
             value={description}
           />
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Accounts are managed separately.{" "}
+            <Link
+              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              href="/accounts"
+            >
+              Manage accounts
+            </Link>
+            .
+          </p>
           {formError ? (
             <p className="text-sm text-red-600 dark:text-red-400" role="alert">
               {formError}
@@ -471,6 +591,7 @@ export function MovementsManager({
             <option value="">All types</option>
             <option value="income">Income</option>
             <option value="expense">Expense</option>
+            <option value="transfer">Transfer</option>
           </SelectField>
         </div>
       </section>
@@ -502,11 +623,28 @@ export function MovementsManager({
         ) : (
           <ul className="flex flex-col gap-2">
             {visibleMovements.map((movement) => {
+              const isMovementTransfer = movement.type === "transfer";
               const typeLabel =
-                movement.type === "income" ? "Income" : "Expense";
-              const categoryName =
-                categoryNames.get(movement.category_id) ?? "Unknown category";
-              const rowLabel = `${categoryName} ${movement.amount} on ${movement.occurred_at}`;
+                movement.type === "income"
+                  ? "Income"
+                  : movement.type === "expense"
+                    ? "Expense"
+                    : "Transfer";
+              const sourceName =
+                accountNames.get(movement.account_id) ?? "Unknown account";
+              const destinationName = movement.transfer_account_id
+                ? accountNames.get(movement.transfer_account_id) ??
+                  "Unknown account"
+                : "Unknown account";
+              const categoryName = movement.category_id
+                ? categoryNames.get(movement.category_id) ?? "Unknown category"
+                : "Unknown category";
+              const rowLabel = isMovementTransfer
+                ? `${sourceName} to ${destinationName} ${movement.amount} on ${movement.occurred_at}`
+                : `${categoryName} ${movement.amount} on ${movement.occurred_at}`;
+              const heading = isMovementTransfer
+                ? `${typeLabel} · ${sourceName} → ${destinationName}`
+                : `${typeLabel} · ${categoryName}`;
               const confirming = confirmingId === movement.id;
               return (
                 <li
@@ -515,12 +653,11 @@ export function MovementsManager({
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-col gap-1">
-                      <p className="font-medium">
-                        {typeLabel} · {categoryName}
-                      </p>
+                      <p className="font-medium">{heading}</p>
                       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {accountNames.get(movement.account_id) ?? "Unknown account"}
-                        {` · ${movement.occurred_at}`}
+                        {isMovementTransfer
+                          ? movement.occurred_at
+                          : `${sourceName} · ${movement.occurred_at}`}
                         {movement.description
                           ? ` · ${movement.description}`
                           : ""}
@@ -553,9 +690,9 @@ export function MovementsManager({
                   {confirming ? (
                     <div className="mt-3 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                       <p>
-                        Delete this movement of {movement.amount}{" "}
-                        {movement.currency} in {categoryName}? It will be
-                        removed from your movements.
+                        {isMovementTransfer
+                          ? `Delete this transfer of ${movement.amount} ${movement.currency} from ${sourceName} to ${destinationName}? It will be removed from your movements.`
+                          : `Delete this movement of ${movement.amount} ${movement.currency} in ${categoryName}? It will be removed from your movements.`}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button

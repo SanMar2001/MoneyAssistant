@@ -16,13 +16,17 @@ export function parseMovementInput(value: unknown): MovementInput | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const { type, category_id, account_id, amount, occurred_at, description } =
-    value as Record<string, unknown>;
+  const {
+    type,
+    category_id,
+    account_id,
+    transfer_account_id,
+    amount,
+    occurred_at,
+    description,
+  } = value as Record<string, unknown>;
 
-  if (type !== "income" && type !== "expense") {
-    return null;
-  }
-  if (typeof category_id !== "string" || !UUID.test(category_id)) {
+  if (type !== "income" && type !== "expense" && type !== "transfer") {
     return null;
   }
   if (typeof account_id !== "string" || !UUID.test(account_id)) {
@@ -39,6 +43,32 @@ export function parseMovementInput(value: unknown): MovementInput | null {
     return null;
   }
 
+  let normalizedCategoryId: string | null;
+  let normalizedTransferAccountId: string | null;
+  if (type === "transfer") {
+    if (category_id !== undefined && category_id !== null) {
+      return null;
+    }
+    if (
+      typeof transfer_account_id !== "string" ||
+      !UUID.test(transfer_account_id) ||
+      transfer_account_id === account_id
+    ) {
+      return null;
+    }
+    normalizedCategoryId = null;
+    normalizedTransferAccountId = transfer_account_id;
+  } else {
+    if (typeof category_id !== "string" || !UUID.test(category_id)) {
+      return null;
+    }
+    if (transfer_account_id !== undefined && transfer_account_id !== null) {
+      return null;
+    }
+    normalizedCategoryId = category_id;
+    normalizedTransferAccountId = null;
+  }
+
   let normalizedDescription: string | null = null;
   if (description !== undefined && description !== null) {
     if (typeof description !== "string") {
@@ -53,8 +83,9 @@ export function parseMovementInput(value: unknown): MovementInput | null {
 
   return {
     type,
-    category_id,
+    category_id: normalizedCategoryId,
     account_id,
+    transfer_account_id: normalizedTransferAccountId,
     amount: trimmedAmount,
     occurred_at,
     description: normalizedDescription,

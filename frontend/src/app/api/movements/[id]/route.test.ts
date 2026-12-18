@@ -25,6 +25,7 @@ const validBody = {
   type: "expense",
   category_id: CATEGORY_ID,
   account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  transfer_account_id: null,
   amount: "9.99",
   occurred_at: "2026-12-14",
   description: null,

@@ -174,6 +174,46 @@ describe("Home monthly summary", () => {
     );
   });
 
+  it("uses the summary endpoint and never renders transfer rows on the dashboard", async () => {
+    mocks.getMovementSummary.mockResolvedValue(
+      summary({
+        by_category: [
+          {
+            category_id: "c1",
+            category_name: "Food",
+            type: "expense",
+            total: "10.00",
+          },
+          {
+            category_id: "c2",
+            category_name: "Bank transfer",
+            type: "transfer",
+            total: "50.00",
+          },
+        ],
+        by_period: [
+          {
+            period: "2026-12",
+            income: "0.00",
+            expense: "10.00",
+            balance: "-10.00",
+          },
+        ],
+      }),
+    );
+
+    await renderHome("2026-12");
+
+    expect(mocks.getMovementSummary).toHaveBeenNthCalledWith(
+      1,
+      "token-123",
+      "2026-12-01",
+      "2026-12-31",
+    );
+    expect(screen.getByText("Food")).toBeInTheDocument();
+    expect(screen.queryByText("Bank transfer")).not.toBeInTheDocument();
+  });
+
   it("shows the empty state distinctly from errors when there are no movements", async () => {
     mocks.getMovementSummary.mockResolvedValue(summary());
 

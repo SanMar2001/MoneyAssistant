@@ -54,16 +54,20 @@ executing them.
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
 - Current layout: `src/lib/api/client.ts` (typed backend calls, including
-  accounts, categories and movements), `src/lib/api/browser.ts` (same-origin `fetch`
+  accounts with balances/history, categories and movements/transfers),
+  `src/lib/api/account-route.ts`, `src/lib/api/movement-route.ts` (shared route
+  validation/error mapping), `src/lib/api/browser.ts` (same-origin `fetch`
   helper for Client Components), `src/lib/auth/` (session cookie + `Origin`
   check), `src/app/api/session/` (login/logout Route Handlers),
-  `src/app/api/accounts/`, `src/app/api/categories/` and `src/app/api/movements/` (same-origin
+  `src/app/api/accounts/` (`POST` plus `PATCH`/`DELETE` `[id]`),
+  `src/app/api/categories/` and `src/app/api/movements/` (same-origin
   mutations), `src/app/(app)/` (private route group: shell layout, monthly
-  summary dashboard at `/`, `/categories`, `/movements`, route `loading.tsx`), `src/app/login/`
-  (form, outside the shell), `src/components/` (design-system primitives),
-  `src/app/(app)/error.tsx`, `src/app/not-found.tsx` and `src/proxy.ts` (UX
-  redirect only). Security headers/CSP live in `next.config.ts`; CI runs
-  lint/test/build in `.github/workflows/ci.yml` with Node 20.
+  summary dashboard at `/`, `/accounts`, `/categories`, `/movements`, route
+  `loading.tsx`), `src/app/login/` (form, outside the shell), `src/components/`
+  (design-system primitives), `src/app/(app)/error.tsx`,
+  `src/app/not-found.tsx` and `src/proxy.ts` (UX redirect only). Security
+  headers/CSP live in `next.config.ts`; CI runs lint/test/build in
+  `.github/workflows/ci.yml` with Node 20.
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
   `Page`, `Button`, `TextField`, `SelectField`, `LoadingState`, `EmptyState`,
   `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
@@ -78,14 +82,31 @@ executing them.
   modal), `role="alert"` errors, and `router.refresh()` after a successful
   mutation. The server remains authoritative for validation, ownership and
   the 409 duplicate/in-use distinction.
-- `/movements` (F4/B5) uses one form that alternates create/edit, native labelled
-  selects for type/category/account, exact decimal strings for money (digits and at
-  most two decimals; never `parseFloat`, never silent rounding), dates as
-  `YYYY-MM-DD` without timezone conversion, and an inline two-step delete
-  confirmation. `GET /movements/` has no filters or pagination, so date,
-  category and type filters run in the client over the owner-scoped list; do
-  not add backend filter parameters without a backend change and tests.
-  Distinguish an empty list from an empty filter result.
+- `/accounts` (B5.1) is server-rendered from the owner-scoped backend; it never
+  calculates balances in the browser. Show `opening_balance`/`balance` and
+  monthly `by_period` history exactly as returned, mark the default account,
+  hide/disable deleting it, use inline two-step delete confirmation, and map
+  409 detail to distinct default-account vs account-in-use messages. Account
+  creation/rename/opening-balance edits go through same-origin Route Handlers;
+  default account deletion is not offered. History selection uses the
+  `account` query parameter and the server page re-fetches it.
+- `/movements` (F4/B5/B5.1) uses one form that alternates create/edit, native
+  labelled selects for type/category/accounts, exact decimal strings for money
+  (digits and at most two decimals; never `parseFloat`, never silent rounding),
+  dates as `YYYY-MM-DD` without timezone conversion, and an inline two-step
+  delete confirmation. Transfers choose a source (`account_id`) and distinct
+  destination (`transfer_account_id`), hide/clear category, send
+  `category_id: null`, and cannot change type to/from `transfer` on edit;
+  income/expense send `transfer_account_id: null`. The backend update schema
+  rejects explicit nulls, so the client PATCH body omits the field that does
+  not apply to the movement type. Inline account creation was removed; link to
+  `/accounts` instead while keeping the account selector and the no-accounts
+  empty state link. List/list filters show transfers as `origin → destination`
+  with no category and handle nullable `category_id`. `GET /movements/` has no
+  filters or pagination, so date, category and type filters run in the client
+  over the owner-scoped list; do not add backend filter parameters without a
+  backend change and tests. Distinguish an empty list from an empty filter
+  result.
 - `/` (F5, ADR-0006) reads `GET /movements/summary` server-side for the selected
   month and previous month. Month navigation uses a `month=YYYY-MM` query
   parameter; keep COP amounts as decimal strings and use backend aggregates as

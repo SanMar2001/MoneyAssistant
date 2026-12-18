@@ -3,6 +3,7 @@ import "server-only";
 import type {
   ApiResponse,
   Account,
+  AccountBalanceHistory,
   Category,
   LoginResponse,
   Movement,
@@ -23,13 +24,38 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
+  readonly detail: string | null;
 
-  constructor(kind: ApiErrorKind, status: number | null, message: string) {
+  constructor(
+    kind: ApiErrorKind,
+    status: number | null,
+    message: string,
+    detail: string | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
+    this.detail = detail;
   }
+}
+
+async function errorDetail(response: Response): Promise<string | null> {
+  try {
+    const payload = (await response.json()) as {
+      detail?: unknown;
+      body?: { message?: unknown };
+    };
+    if (typeof payload?.body?.message === "string") {
+      return payload.body.message;
+    }
+    if (typeof payload?.detail === "string") {
+      return payload.detail;
+    }
+  } catch {
+    // Non-JSON error bodies keep a null detail.
+  }
+  return null;
 }
 
 function apiBaseUrl(): string {
@@ -83,6 +109,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       "http",
       response.status,
       `API request failed with status ${response.status}`,
+      await errorDetail(response),
     );
   }
 
@@ -118,10 +145,65 @@ export async function listAccounts(token: string): Promise<Account[]> {
   return response.body;
 }
 
-export async function createAccount(token: string, name: string): Promise<Account> {
+export async function createAccount(
+  token: string,
+  name: string,
+  openingBalance?: string,
+): Promise<Account> {
+  const body: { name: string; opening_balance?: string } = { name };
+  if (openingBalance !== undefined) {
+    body.opening_balance = openingBalance;
+  }
   const response = await request<ApiResponse<Account>>("/accounts/", {
-    method: "POST", body: { name }, token,
+    method: "POST",
+    body,
+    token,
   });
+  return response.body;
+}
+
+export interface AccountUpdateInput {
+  name?: string;
+  opening_balance?: string;
+}
+
+export async function updateAccount(
+  token: string,
+  id: string,
+  input: AccountUpdateInput,
+): Promise<Account> {
+  const response = await request<ApiResponse<Account>>(
+    `/accounts/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: input, token },
+  );
+  return response.body;
+}
+
+export async function deleteAccount(token: string, id: string): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/accounts/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
+}
+
+export async function getAccountBalanceHistory(
+  token: string,
+  id: string,
+  dateFrom?: string,
+  dateTo?: string,
+): Promise<AccountBalanceHistory> {
+  const query = new URLSearchParams();
+  if (dateFrom) {
+    query.set("date_from", dateFrom);
+  }
+  if (dateTo) {
+    query.set("date_to", dateTo);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  const response = await request<ApiResponse<AccountBalanceHistory>>(
+    `/accounts/${encodeURIComponent(id)}/balance-history${suffix}`,
+    { token },
+  );
   return response.body;
 }
 
@@ -196,9 +278,29 @@ export async function updateMovement(
   id: string,
   input: MovementInput,
 ): Promise<Movement> {
+  // The update schema rejects explicit nulls, so omit the field that does not
+  // apply to the movement type.
+  const body =
+    input.type === "transfer"
+      ? {
+          type: input.type,
+          account_id: input.account_id,
+          transfer_account_id: input.transfer_account_id,
+          amount: input.amount,
+          occurred_at: input.occurred_at,
+          description: input.description,
+        }
+      : {
+          type: input.type,
+          category_id: input.category_id,
+          account_id: input.account_id,
+          amount: input.amount,
+          occurred_at: input.occurred_at,
+          description: input.description,
+        };
   const response = await request<ApiResponse<Movement>>(
     `/movements/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: input, token },
+    { method: "PATCH", body, token },
   );
   return response.body;
 }

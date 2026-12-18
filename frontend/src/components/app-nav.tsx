@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 // Only routes that exist today.
 const links = [
   { href: "/", label: "Profile" },
+  { href: "/accounts", label: "Accounts" },
   { href: "/categories", label: "Categories" },
   { href: "/movements", label: "Movements" },
 ] as const;

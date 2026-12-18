@@ -14,10 +14,14 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
 const ORIGIN = "http://localhost:3000";
 const CATEGORY_ID = "11111111-1111-1111-1111-111111111111";
 
+const ACCOUNT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const TRANSFER_ACCOUNT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
 const validBody = {
   type: "income",
   category_id: CATEGORY_ID,
-  account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  account_id: ACCOUNT_ID,
+  transfer_account_id: null,
   amount: "12.50",
   occurred_at: "2026-12-14",
   description: "Salary",
@@ -60,12 +64,40 @@ describe("POST /api/movements", () => {
     const invalidBodies = [
       { ...validBody, type: "transfer" },
       { ...validBody, category_id: "not-a-uuid" },
+      { ...validBody, transfer_account_id: TRANSFER_ACCOUNT_ID },
       { ...validBody, amount: 12.5 },
       { ...validBody, amount: "0" },
       { ...validBody, amount: "-1.00" },
       { ...validBody, amount: "1.234" },
       { ...validBody, occurred_at: "14/12/2026" },
       { ...validBody, description: "a".repeat(256) },
+      {
+        type: "transfer",
+        category_id: null,
+        account_id: ACCOUNT_ID,
+        transfer_account_id: "not-a-uuid",
+        amount: "12.50",
+        occurred_at: "2026-12-14",
+        description: null,
+      },
+      {
+        type: "transfer",
+        category_id: null,
+        account_id: ACCOUNT_ID,
+        transfer_account_id: ACCOUNT_ID,
+        amount: "12.50",
+        occurred_at: "2026-12-14",
+        description: null,
+      },
+      {
+        type: "transfer",
+        category_id: CATEGORY_ID,
+        account_id: ACCOUNT_ID,
+        transfer_account_id: TRANSFER_ACCOUNT_ID,
+        amount: "12.50",
+        occurred_at: "2026-12-14",
+        description: null,
+      },
     ];
 
     for (const body of invalidBodies) {
@@ -106,6 +138,24 @@ describe("POST /api/movements", () => {
     expect(body).toEqual({ movement });
     expect(JSON.stringify(body)).not.toContain("session-token");
     expect(typeof api.createMovement.mock.calls[0][1].amount).toBe("string");
+  });
+
+  it("accepts a transfer with null category and a distinct destination account", async () => {
+    const transfer = {
+      type: "transfer",
+      category_id: null,
+      account_id: ACCOUNT_ID,
+      transfer_account_id: TRANSFER_ACCOUNT_ID,
+      amount: "25.00",
+      occurred_at: "2026-12-14",
+      description: "ATM",
+    };
+    api.createMovement.mockResolvedValue({ id: "m2", ...transfer, currency: "COP" });
+
+    const response = await POST(createRequest(transfer));
+
+    expect(response.status).toBe(201);
+    expect(api.createMovement).toHaveBeenCalledWith("session-token", transfer);
   });
 
   it("clears a blank description", async () => {
