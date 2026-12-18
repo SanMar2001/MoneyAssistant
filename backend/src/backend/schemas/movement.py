@@ -1,30 +1,31 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
 from uuid import UUID
 
 from pydantic import (
     BaseModel,
     Field,
-    PlainSerializer,
     field_serializer,
     field_validator,
     model_validator,
 )
 
 from backend.models.movement import MovementType
+from backend.schemas.common import MoneyStr
 
 MAX_DESCRIPTION_LENGTH = 255
 
-# JSON string keeps money lossless; never expose a binary float.
-MoneyStr = Annotated[
-    Decimal,
-    PlainSerializer(lambda value: format(value, "f"), return_type=str),
-]
-
 # PATCH fields that must not be null when present (null is not an edit).
 _NON_NULLABLE_UPDATE_FIELDS = frozenset(
-    {"type", "category_id", "account_id", "amount", "currency", "occurred_at"}
+    {
+        "type",
+        "category_id",
+        "account_id",
+        "transfer_account_id",
+        "amount",
+        "currency",
+        "occurred_at",
+    }
 )
 
 
@@ -43,8 +44,9 @@ def _normalize_description(value: str | None) -> str | None:
 
 class MovementCreate(BaseModel):
     type: MovementType
-    category_id: UUID
+    category_id: UUID | None = None
     account_id: UUID
+    transfer_account_id: UUID | None = None
     amount: Decimal
     currency: str = "COP"
     occurred_at: date = Field(default_factory=date.today)
@@ -55,11 +57,28 @@ class MovementCreate(BaseModel):
     def normalize_description(cls, value: str | None) -> str | None:
         return _normalize_description(value)
 
+    @model_validator(mode="after")
+    def validate_type_shape(self) -> "MovementCreate":
+        if self.type is MovementType.TRANSFER:
+            if self.transfer_account_id is None:
+                raise ValueError("Transfer requires transfer_account_id")
+            if self.category_id is not None:
+                raise ValueError("Transfer must not include category_id")
+        else:
+            if self.category_id is None:
+                raise ValueError("category_id is required for income/expense")
+            if self.transfer_account_id is not None:
+                raise ValueError(
+                    "transfer_account_id is only allowed for transfers"
+                )
+        return self
+
 
 class MovementUpdate(BaseModel):
     type: MovementType | None = None
     category_id: UUID | None = None
     account_id: UUID | None = None
+    transfer_account_id: UUID | None = None
     amount: Decimal | None = None
     currency: str | None = None
     occurred_at: date | None = None
@@ -82,8 +101,9 @@ class MovementUpdate(BaseModel):
 class MovementResponse(BaseModel):
     id: UUID
     type: MovementType
-    category_id: UUID
+    category_id: UUID | None
     account_id: UUID
+    transfer_account_id: UUID | None
     description: str | None
     amount: Decimal
     currency: str

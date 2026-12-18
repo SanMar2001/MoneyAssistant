@@ -12,3 +12,7 @@ class InvalidAmountError(Exception):
 
 class InvalidCurrencyError(Exception):
     pass
+
+
+class InvalidTransferError(Exception):
+    pass

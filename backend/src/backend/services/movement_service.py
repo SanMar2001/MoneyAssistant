@@ -10,6 +10,7 @@ from backend.exceptions.movement import (
     InvalidAmountError,
     InvalidCategoryError,
     InvalidCurrencyError,
+    InvalidTransferError,
     MovementNotFoundError,
 )
 from backend.models.account import Account
@@ -100,14 +101,28 @@ async def create_movement(
 ) -> Movement:
     amount = _normalize_amount(data.amount)
     currency = _validate_currency(data.currency)
-    await _ensure_owned_category(db, user_id, data.category_id)
     await _ensure_owned_account(db, user_id, data.account_id)
+
+    if data.type is MovementType.TRANSFER:
+        if (
+            data.transfer_account_id is None
+            or data.transfer_account_id == data.account_id
+        ):
+            raise InvalidTransferError
+        await _ensure_owned_account(db, user_id, data.transfer_account_id)
+        category_id = None
+        transfer_account_id = data.transfer_account_id
+    else:
+        await _ensure_owned_category(db, user_id, data.category_id)
+        category_id = data.category_id
+        transfer_account_id = None
 
     movement = Movement(
         user_id=user_id,
         type=data.type,
-        category_id=data.category_id,
+        category_id=category_id,
         account_id=data.account_id,
+        transfer_account_id=transfer_account_id,
         description=data.description,
         amount=amount,
         currency=currency,
@@ -147,10 +162,28 @@ async def update_movement(
 
     # Validate every change before mutating so a failed PATCH leaves the row
     # untouched even in the request's session.
+    final_type = changes.get("type", movement.type)
+    if (final_type is MovementType.TRANSFER) != (
+        movement.type is MovementType.TRANSFER
+    ):
+        raise InvalidTransferError
     if "category_id" in changes:
+        if movement.type is MovementType.TRANSFER:
+            raise InvalidTransferError
         await _ensure_owned_category(db, user_id, changes["category_id"])
+    if "transfer_account_id" in changes:
+        if movement.type is not MovementType.TRANSFER:
+            raise InvalidTransferError
+        await _ensure_owned_account(db, user_id, changes["transfer_account_id"])
     if "account_id" in changes:
         await _ensure_owned_account(db, user_id, changes["account_id"])
+    if movement.type is MovementType.TRANSFER:
+        final_account = changes.get("account_id", movement.account_id)
+        final_destination = changes.get(
+            "transfer_account_id", movement.transfer_account_id
+        )
+        if final_destination is None or final_destination == final_account:
+            raise InvalidTransferError
     if "amount" in changes:
         changes["amount"] = _normalize_amount(changes["amount"])
     if "currency" in changes:
@@ -194,6 +227,8 @@ async def summarize_movements(
     conditions = [
         Movement.user_id == user_id,
         Movement.deleted_at.is_(None),
+        # Transfers only move money between the owner's accounts.
+        Movement.type != MovementType.TRANSFER,
     ]
     if date_from is not None:
         conditions.append(Movement.occurred_at >= date_from)

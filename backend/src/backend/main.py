@@ -8,7 +8,13 @@ from backend.api.categories import router as categories_router
 from backend.api.movements import router as movements_router
 from backend.api.users import router as users_router
 from backend.core.config import settings
-from backend.exceptions.account import AccountAlreadyExistsError, AccountNotFoundError
+from backend.exceptions.account import (
+    AccountAlreadyExistsError,
+    AccountHasMovementsError,
+    AccountNotFoundError,
+    DefaultAccountDeletionError,
+    InvalidBalanceError,
+)
 from backend.exceptions.category import (
     CategoryAlreadyExistsError,
     CategoryHasMovementsError,
@@ -17,6 +23,7 @@ from backend.exceptions.movement import (
     InvalidAmountError,
     InvalidCategoryError,
     InvalidCurrencyError,
+    InvalidTransferError,
     MovementNotFoundError,
 )
 from backend.exceptions.user import EmailAlreadyExistsError
@@ -54,6 +61,50 @@ async def account_not_found_handler(
         content={
             "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
             "body": {"message": "Account not found or not owned by user"},
+        },
+    )
+
+
+@app.exception_handler(AccountHasMovementsError)
+async def account_has_movements_handler(
+    _request: Request, _exc: AccountHasMovementsError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": status.HTTP_409_CONFLICT,
+            "body": {"message": "Account has movements and cannot be deleted"},
+        },
+    )
+
+
+@app.exception_handler(DefaultAccountDeletionError)
+async def default_account_deletion_handler(
+    _request: Request, _exc: DefaultAccountDeletionError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": status.HTTP_409_CONFLICT,
+            "body": {"message": "Default account cannot be deleted"},
+        },
+    )
+
+
+@app.exception_handler(InvalidBalanceError)
+async def invalid_balance_handler(
+    _request: Request, _exc: InvalidBalanceError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": (
+                    "Opening balance must be between "
+                    "-999999999999.99 and 999999999999.99"
+                ),
+            },
         },
     )
 
@@ -151,6 +202,24 @@ async def invalid_movement_amount_handler(
             "body": {
                 "message": (
                     "Amount must be greater than 0 and at most 999999999999.99"
+                ),
+            },
+        },
+    )
+
+
+@app.exception_handler(InvalidTransferError)
+async def invalid_transfer_handler(
+    _request: Request, _exc: InvalidTransferError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "status": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "body": {
+                "message": (
+                    "Invalid transfer: requires two different owned accounts "
+                    "and no category"
                 ),
             },
         },

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CHAR,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
 class MovementType(str, Enum):
     INCOME = "income"
     EXPENSE = "expense"
+    TRANSFER = "transfer"
 
 
 class Movement(Base):
@@ -38,6 +40,22 @@ class Movement(Base):
             ["accounts.id", "accounts.user_id"],
             name="fk_movements_account_owner",
             ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["transfer_account_id", "user_id"],
+            ["accounts.id", "accounts.user_id"],
+            name="fk_movements_transfer_account_owner",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(type = 'transfer' AND transfer_account_id IS NOT NULL "
+            "AND category_id IS NULL) OR (type IN ('income', 'expense') "
+            "AND transfer_account_id IS NULL AND category_id IS NOT NULL)",
+            name="ck_movements_type_shape",
+        ),
+        CheckConstraint(
+            "transfer_account_id IS NULL OR transfer_account_id <> account_id",
+            name="ck_movements_transfer_accounts_differ",
         ),
     )
 
@@ -60,14 +78,16 @@ class Movement(Base):
         nullable=False,
     )
 
-    category_id: Mapped[UUID] = mapped_column(
+    category_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("categories.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
 
     account_id: Mapped[UUID] = mapped_column(nullable=False, index=True)
 
-    category: Mapped["Category"] = relationship(
+    transfer_account_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+    category: Mapped["Category | None"] = relationship(
         back_populates="movements",
     )
 
