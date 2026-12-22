@@ -54,20 +54,26 @@ executing them.
 - Centralize API base URL and request/error handling in a server-only client.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
 - Current layout: `src/lib/api/client.ts` (typed backend calls, including
-  accounts with balances/history, categories and movements/transfers),
-  `src/lib/api/account-route.ts`, `src/lib/api/movement-route.ts` (shared route
-  validation/error mapping), `src/lib/api/browser.ts` (same-origin `fetch`
-  helper for Client Components), `src/lib/auth/` (session cookie + `Origin`
-  check), `src/app/api/session/` (login/logout Route Handlers),
+  accounts with balances/history, categories, movements/transfers, budgets and
+  recurring movements/generation),
+  `src/lib/api/account-route.ts`, `src/lib/api/movement-route.ts`,
+  `src/lib/api/budget-route.ts` and `src/lib/api/recurring-route.ts` (shared
+  route validation/error mapping), `src/lib/api/browser.ts` (same-origin `fetch`
+  helper for Client Components, returning parsed success data),
+  `src/lib/auth/` (session cookie + `Origin` check),
+  `src/app/api/session/` (login/logout Route Handlers),
   `src/app/api/accounts/` (`POST` plus `PATCH`/`DELETE` `[id]`),
-  `src/app/api/categories/` and `src/app/api/movements/` (same-origin
-  mutations), `src/app/(app)/` (private route group: shell layout, monthly
-  summary dashboard at `/`, `/accounts`, `/categories`, `/movements`, route
-  `loading.tsx`), `src/app/login/` (form, outside the shell), `src/components/`
-  (design-system primitives), `src/app/(app)/error.tsx`,
-  `src/app/not-found.tsx` and `src/proxy.ts` (UX redirect only). Security
-  headers/CSP live in `next.config.ts`; CI runs lint/test/build in
-  `.github/workflows/ci.yml` with Node 20.
+  `src/app/api/categories/`, `src/app/api/movements/`,
+  `src/app/api/budgets/` and `src/app/api/recurring-movements/` (same-origin
+  mutations, including `POST /api/recurring-movements/generate`),
+  `src/app/(app)/` (private route group: shell layout, monthly summary dashboard
+  at `/` with selected-month budget progress, `/accounts`, `/categories`,
+  `/movements`, `/budgets`, `/recurring-movements`, route `loading.tsx`),
+  `src/app/login/` (form, outside the shell), `src/components/` (design-system
+  primitives), `src/app/(app)/error.tsx`, `src/app/not-found.tsx` and
+  `src/proxy.ts` (UX redirect only). Security headers/CSP live in
+  `next.config.ts`; CI runs lint/test/build in `.github/workflows/ci.yml` with
+  Node 20.
 - Base components ([ADR-0005](../docs/decisions/0005-frontend-ui-primitives.md)):
   `Page`, `Button`, `TextField`, `SelectField`, `LoadingState`, `EmptyState`,
   `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
@@ -111,6 +117,22 @@ executing them.
   month and previous month. Month navigation uses a `month=YYYY-MM` query
   parameter; keep COP amounts as decimal strings and use backend aggregates as
   the financial source of truth. Show empty and failure states distinctly.
+- `/budgets` (B6/ADR-0009) reads owner-scoped budgets and categories server-side
+  and shows backend-derived `spent`/`remaining` per category/month without local
+  recalculation. Mutations go through `POST /api/budgets` and
+  `PATCH`/`DELETE /api/budgets/[id]`; local validation covers UUIDs, `YYYY-MM`
+  month, positive exact amounts (max two decimals), two-step delete
+  confirmation, 409 duplicate mapping and 401 expiry redirect. `/` shows the
+  selected month's budgets from backend values and isolates budget load errors
+  from summary data.
+- `/recurring-movements` (B6/ADR-0009) reads templates, categories and accounts
+  server-side; one form alternates create/edit, keeps `type` and `start_date`
+  immutable on edit (PATCH omits them), sends blank optional description/end
+  date as null, validates exact amounts/dates locally and confirms deactivation
+  in two steps. `POST /api/recurring-movements/generate` is only triggered by an
+  explicit button and reports the returned `generated_count`; never generate on
+  page load. Mutations use same-origin Route Handlers with `Origin`/cookie
+  checks and backend error mapping.
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.

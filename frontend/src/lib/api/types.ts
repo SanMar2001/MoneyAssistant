@@ -93,6 +93,60 @@ export interface MovementSummary {
   by_period: MovementPeriodSummary[];
 }
 
+export interface RecurringGenerationResult {
+  generated_count: number;
+  movements: Movement[];
+}
+
+export interface Budget {
+  id: string;
+  category_id: string;
+  period: string;
+  amount: string;
+  spent: string;
+  remaining: string;
+  currency: string;
+}
+
+export interface BudgetInput {
+  category_id: string;
+  period: string;
+  amount: string;
+}
+
+export type BudgetUpdateInput = Partial<BudgetInput>;
+
+export type RecurringMovementType = "income" | "expense";
+
+export interface RecurringMovement {
+  id: string;
+  type: RecurringMovementType;
+  category_id: string;
+  account_id: string;
+  amount: string;
+  description: string | null;
+  start_date: string;
+  end_date: string | null;
+}
+
+export interface RecurringMovementInput {
+  type: RecurringMovementType;
+  category_id: string;
+  account_id: string;
+  amount: string;
+  description: string | null;
+  start_date: string;
+  end_date: string | null;
+}
+
+export interface RecurringMovementUpdateInput {
+  category_id?: string;
+  account_id?: string;
+  amount?: string;
+  description?: string | null;
+  end_date?: string | null;
+}
+
 export interface LoginResponse {
   access_token: string;
   token_type: string;

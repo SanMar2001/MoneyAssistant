@@ -3,20 +3,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   createAccount,
+  createBudget,
   createCategory,
   createMovement,
+  createRecurringMovement,
+  deactivateRecurringMovement,
   deleteAccount,
+  deleteBudget,
   deleteCategory,
   deleteMovement,
+  generateRecurringMovements,
   getAccountBalanceHistory,
   getCurrentUser,
   getMovementSummary,
   listAccounts,
+  listBudgets,
   listMovements,
+  listRecurringMovements,
   login,
   updateAccount,
+  updateBudget,
   updateCategory,
   updateMovement,
+  updateRecurringMovement,
 } from "./client";
 
 const profile = {
@@ -319,6 +328,149 @@ describe("API client", () => {
     expect(calls[7][0]).toBe(
       "http://api.test/movements/summary?date_from=2026-12-01&date_to=2026-12-31",
     );
+    for (const [, init] of calls) {
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        "Bearer token",
+      );
+    }
+  });
+
+  it("calls budget and recurring routes with exact strings and idempotent generation", async () => {
+    const CATEGORY_ID = "11111111-1111-1111-1111-111111111111";
+    const ACCOUNT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const budget = {
+      id: "b1",
+      category_id: CATEGORY_ID,
+      period: "2026-12",
+      amount: "100.00",
+      spent: "25.50",
+      remaining: "74.50",
+      currency: "COP",
+    };
+    const template = {
+      id: "r1",
+      type: "expense" as const,
+      category_id: CATEGORY_ID,
+      account_id: ACCOUNT_ID,
+      amount: "50.00",
+      description: "Rent",
+      start_date: "2026-12-31",
+      end_date: null,
+    };
+    const generation = { generated_count: 1, movements: [] };
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        if (url.includes("/budgets")) {
+          if (method === "GET") {
+            return Promise.resolve(Response.json({ status: 200, body: [budget] }));
+          }
+          if (method === "DELETE") {
+            return Promise.resolve(
+              Response.json({ status: 200, body: { message: "Budget deleted" } }),
+            );
+          }
+          return Promise.resolve(
+            Response.json({ status: method === "POST" ? 201 : 200, body: budget }),
+          );
+        }
+        if (url.endsWith("/generate")) {
+          return Promise.resolve(
+            Response.json({ status: 200, body: generation }),
+          );
+        }
+        if (method === "GET") {
+          return Promise.resolve(
+            Response.json({ status: 200, body: [template] }),
+          );
+        }
+        if (method === "DELETE") {
+          return Promise.resolve(
+            Response.json({
+              status: 200,
+              body: { message: "Recurring movement deactivated" },
+            }),
+          );
+        }
+        return Promise.resolve(
+          Response.json({
+            status: method === "POST" ? 201 : 200,
+            body: template,
+          }),
+        );
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listBudgets("token")).resolves.toEqual([budget]);
+    await createBudget("token", {
+      category_id: CATEGORY_ID,
+      period: "2026-12",
+      amount: "100.00",
+    });
+    await updateBudget("token", "b1", { amount: "120.00" });
+    await deleteBudget("token", "b1");
+    await expect(listRecurringMovements("token")).resolves.toEqual([template]);
+    await createRecurringMovement("token", {
+      type: "expense",
+      category_id: CATEGORY_ID,
+      account_id: ACCOUNT_ID,
+      amount: "50.00",
+      description: "Rent",
+      start_date: "2026-12-31",
+      end_date: null,
+    });
+    await updateRecurringMovement("token", "r1", {
+      amount: "55.00",
+      description: null,
+      end_date: null,
+    });
+    await deactivateRecurringMovement("token", "r1");
+    await expect(generateRecurringMovements("token")).resolves.toEqual(generation);
+
+    const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
+    expect(calls[0][0]).toBe("http://api.test/budgets/");
+    expect(calls[0][1].method).toBe("GET");
+    expect(calls[1][0]).toBe("http://api.test/budgets/");
+    expect(calls[1][1].method).toBe("POST");
+    expect(calls[1][1].body).toBe(
+      JSON.stringify({
+        category_id: CATEGORY_ID,
+        period: "2026-12",
+        amount: "100.00",
+      }),
+    );
+    expect(typeof JSON.parse(calls[1][1].body as string).amount).toBe("string");
+    expect(calls[2][0]).toBe("http://api.test/budgets/b1");
+    expect(calls[2][1].method).toBe("PATCH");
+    expect(calls[2][1].body).toBe(JSON.stringify({ amount: "120.00" }));
+    expect(calls[3][0]).toBe("http://api.test/budgets/b1");
+    expect(calls[3][1].method).toBe("DELETE");
+    expect(calls[4][0]).toBe("http://api.test/recurring-movements/");
+    expect(calls[4][1].method).toBe("GET");
+    expect(calls[5][0]).toBe("http://api.test/recurring-movements/");
+    expect(calls[5][1].method).toBe("POST");
+    expect(calls[5][1].body).toBe(
+      JSON.stringify({
+        type: "expense",
+        category_id: CATEGORY_ID,
+        account_id: ACCOUNT_ID,
+        amount: "50.00",
+        description: "Rent",
+        start_date: "2026-12-31",
+        end_date: null,
+      }),
+    );
+    expect(calls[6][0]).toBe("http://api.test/recurring-movements/r1");
+    expect(calls[6][1].method).toBe("PATCH");
+    expect(calls[6][1].body).toBe(
+      JSON.stringify({ amount: "55.00", description: null, end_date: null }),
+    );
+    expect(calls[7][0]).toBe("http://api.test/recurring-movements/r1");
+    expect(calls[7][1].method).toBe("DELETE");
+    expect(calls[8][0]).toBe("http://api.test/recurring-movements/generate");
+    expect(calls[8][1].method).toBe("POST");
+    expect(calls[8][1].body).toBeUndefined();
     for (const [, init] of calls) {
       expect((init.headers as Record<string, string>).Authorization).toBe(
         "Bearer token",

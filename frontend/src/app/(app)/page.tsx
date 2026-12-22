@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 
 import { Page } from "@/components/page";
 import { EmptyState, ErrorState } from "@/components/states";
-import { ApiError, getMovementSummary } from "@/lib/api/client";
-import type { MovementSummary } from "@/lib/api/types";
+import { ApiError, getMovementSummary, listBudgets, listCategories } from "@/lib/api/client";
+import type { Budget, Category, MovementSummary } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
 
 type MonthQuery = { month?: string | string[] };
@@ -191,7 +191,37 @@ export default async function Home({
     throw error;
   }
 
+  let budgets: Budget[] = [];
+  let categories: Category[] = [];
+  let budgetError: string | null = null;
+  try {
+    [budgets, categories] = await Promise.all([
+      listBudgets(token),
+      listCategories(token),
+    ]);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.kind === "unauthorized") {
+        redirect("/api/session/expired");
+      }
+      budgetError =
+        error.kind === "timeout"
+          ? "El servidor tardó demasiado en responder. Inténtalo de nuevo."
+          : error.kind === "network"
+            ? "No se pudo conectar con el backend. Comprueba que esté activo."
+            : "No se pudieron cargar los presupuestos. Inténtalo de nuevo más tarde.";
+    } else {
+      throw error;
+    }
+  }
+
   const previousMetrics = previousMonthMetrics(previousSummary);
+  const monthBudgets = budgets.filter(
+    (budget) => budget.period === selectedMonth,
+  );
+  const categoryNames = new Map(
+    categories.map((category) => [category.id, category.name]),
+  );
   const incomeCategories = selectedSummary.by_category.filter(
     (row) => row.type === "income",
   );
@@ -293,6 +323,72 @@ export default async function Home({
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             Aún no hay datos por categoría para este mes.
           </p>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3" aria-labelledby="budgets-title">
+        <div>
+          <h2 className="text-lg font-semibold" id="budgets-title">
+            Presupuestos del mes
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Límites por categoría en COP.{" "}
+            <Link className="underline underline-offset-2" href="/budgets">
+              Administrar presupuestos
+            </Link>
+            .
+          </p>
+        </div>
+        {budgetError ? (
+          <ErrorState
+            description={budgetError}
+            title="No se pudieron cargar los presupuestos"
+          />
+        ) : monthBudgets.length === 0 ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            No hay presupuestos definidos para{" "}
+            {monthLabel(selectedMonth).toLocaleLowerCase("es-CO")}.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {monthBudgets.map((budget) => (
+              <li
+                className="flex flex-col gap-2 border-t border-zinc-200 pt-3 first:border-t-0 first:pt-0 dark:border-zinc-800"
+                key={budget.id}
+              >
+                <p className="font-medium">
+                  {categoryNames.get(budget.category_id) ??
+                    "Categoría desconocida"}
+                </p>
+                <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-zinc-600 dark:text-zinc-400">
+                      Presupuesto
+                    </dt>
+                    <dd className="font-medium tabular-nums">
+                      <Amount value={budget.amount} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-600 dark:text-zinc-400">
+                      Gastado
+                    </dt>
+                    <dd className="font-medium tabular-nums">
+                      <Amount value={budget.spent} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-600 dark:text-zinc-400">
+                      Restante
+                    </dt>
+                    <dd className="font-medium tabular-nums">
+                      <Amount value={budget.remaining} />
+                    </dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </Page>

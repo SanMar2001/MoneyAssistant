@@ -9,6 +9,8 @@ const links = [
   { href: "/accounts", label: "Accounts" },
   { href: "/categories", label: "Categories" },
   { href: "/movements", label: "Movements" },
+  { href: "/budgets", label: "Budgets" },
+  { href: "/recurring-movements", label: "Recurring" },
 ] as const;
 
 export function AppNav() {

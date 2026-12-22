@@ -1,6 +1,6 @@
 // Same-origin calls from Client Components (ADR-0004). Never talks to FastAPI.
 export type ApiResult =
-  | { ok: true }
+  | { ok: true; data?: unknown }
   | { ok: false; status: number; code: string };
 
 export async function callApi(
@@ -20,7 +20,13 @@ export async function callApi(
   }
 
   if (response.ok) {
-    return { ok: true };
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      data = undefined;
+    }
+    return { ok: true, data };
   }
 
   let code = "";

@@ -7,6 +7,8 @@ import type { MovementSummary } from "@/lib/api/types";
 const mocks = vi.hoisted(() => ({
   getSessionToken: vi.fn(),
   getMovementSummary: vi.fn(),
+  listBudgets: vi.fn(),
+  listCategories: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
@@ -19,7 +21,12 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/lib/api/client", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client");
-  return { ...actual, getMovementSummary: mocks.getMovementSummary };
+  return {
+    ...actual,
+    getMovementSummary: mocks.getMovementSummary,
+    listBudgets: mocks.listBudgets,
+    listCategories: mocks.listCategories,
+  };
 });
 
 import Home from "./page";
@@ -94,6 +101,8 @@ async function renderHome(month?: string) {
 beforeEach(() => {
   mocks.getSessionToken.mockReset();
   mocks.getMovementSummary.mockReset();
+  mocks.listBudgets.mockReset().mockResolvedValue([]);
+  mocks.listCategories.mockReset().mockResolvedValue([]);
   mocks.redirect.mockClear();
   mocks.getSessionToken.mockResolvedValue("token-123");
   mocks.getMovementSummary.mockImplementation(
@@ -243,6 +252,87 @@ describe("Home monthly summary", () => {
     mocks.getMovementSummary.mockRejectedValueOnce(
       new ApiError("unauthorized", 401, "Unauthorized"),
     );
+    await expect(renderHome("2026-12")).rejects.toThrow(
+      "NEXT_REDIRECT:/api/session/expired",
+    );
+  });
+
+  it("shows the selected month's budgets with exact backend values", async () => {
+    mocks.listCategories.mockResolvedValueOnce([
+      {
+        id: "22222222-2222-2222-2222-222222222222",
+        name: "Comida",
+      },
+    ]);
+    mocks.listBudgets.mockResolvedValueOnce([
+      {
+        id: "b1",
+        category_id: "22222222-2222-2222-2222-222222222222",
+        period: "2026-12",
+        amount: "100000.00",
+        spent: "20000.00",
+        remaining: "80000.00",
+        currency: "COP",
+      },
+      {
+        id: "b2",
+        category_id: "22222222-2222-2222-2222-222222222222",
+        period: "2026-11",
+        amount: "50000.00",
+        spent: "18000.00",
+        remaining: "32000.00",
+        currency: "COP",
+      },
+    ]);
+
+    await renderHome("2026-12");
+
+    const budgets = screen.getByRole("region", {
+      name: "Presupuestos del mes",
+    });
+    expect(budgets).toHaveTextContent("Comida");
+    expect(budgets).toHaveTextContent("COP 100.000,00");
+    expect(budgets).toHaveTextContent("COP 20.000,00");
+    expect(budgets).toHaveTextContent("COP 80.000,00");
+    expect(budgets).not.toHaveTextContent("COP 32.000,00");
+    expect(
+      screen.getByRole("link", { name: "Administrar presupuestos" }),
+    ).toHaveAttribute("href", "/budgets");
+    expect(mocks.listBudgets).toHaveBeenCalledWith("token-123");
+    expect(mocks.listCategories).toHaveBeenCalledWith("token-123");
+  });
+
+  it("shows an empty budget message and keeps the summary if budgets fail", async () => {
+    await renderHome("2026-12");
+    expect(
+      screen.getByText(
+        "No hay presupuestos definidos para diciembre de 2026.",
+      ),
+    ).toBeInTheDocument();
+
+    cleanup();
+    mocks.listBudgets.mockRejectedValueOnce(
+      new ApiError("network", null, "down"),
+    );
+    await renderHome("2026-12");
+
+    const budgets = screen.getByRole("region", {
+      name: "Presupuestos del mes",
+    });
+    expect(budgets).toHaveTextContent(
+      "No se pudieron cargar los presupuestos",
+    );
+    expect(budgets).toHaveTextContent("No se pudo conectar con el backend");
+    expect(
+      screen.getByRole("region", { name: "Totales de Diciembre de 2026" }),
+    ).toHaveTextContent("COP 480.000,00");
+  });
+
+  it("redirects to expiry when budgets return 401", async () => {
+    mocks.listBudgets.mockRejectedValueOnce(
+      new ApiError("unauthorized", 401, "Unauthorized"),
+    );
+
     await expect(renderHome("2026-12")).rejects.toThrow(
       "NEXT_REDIRECT:/api/session/expired",
     );

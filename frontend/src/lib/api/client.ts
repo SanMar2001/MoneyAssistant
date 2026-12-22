@@ -4,11 +4,18 @@ import type {
   ApiResponse,
   Account,
   AccountBalanceHistory,
+  Budget,
+  BudgetInput,
+  BudgetUpdateInput,
   Category,
   LoginResponse,
   Movement,
   MovementInput,
   MovementSummary,
+  RecurringGenerationResult,
+  RecurringMovement,
+  RecurringMovementInput,
+  RecurringMovementUpdateInput,
   UserProfile,
 } from "./types";
 
@@ -314,4 +321,93 @@ export async function deleteMovement(
     `/movements/${encodeURIComponent(id)}`,
     { method: "DELETE", token },
   );
+}
+
+export async function listBudgets(token: string): Promise<Budget[]> {
+  const response = await request<ApiResponse<Budget[]>>("/budgets/", { token });
+  return response.body;
+}
+
+export async function createBudget(
+  token: string,
+  input: BudgetInput,
+): Promise<Budget> {
+  const response = await request<ApiResponse<Budget>>("/budgets/", {
+    method: "POST",
+    body: input,
+    token,
+  });
+  return response.body;
+}
+
+export async function updateBudget(
+  token: string,
+  id: string,
+  input: BudgetUpdateInput,
+): Promise<Budget> {
+  const response = await request<ApiResponse<Budget>>(
+    `/budgets/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: input, token },
+  );
+  return response.body;
+}
+
+export async function deleteBudget(token: string, id: string): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/budgets/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
+}
+
+export async function listRecurringMovements(
+  token: string,
+): Promise<RecurringMovement[]> {
+  const response = await request<ApiResponse<RecurringMovement[]>>(
+    "/recurring-movements/",
+    { token },
+  );
+  return response.body;
+}
+
+export async function createRecurringMovement(
+  token: string,
+  input: RecurringMovementInput,
+): Promise<RecurringMovement> {
+  const response = await request<ApiResponse<RecurringMovement>>(
+    "/recurring-movements/",
+    { method: "POST", body: input, token },
+  );
+  return response.body;
+}
+
+export async function updateRecurringMovement(
+  token: string,
+  id: string,
+  input: RecurringMovementUpdateInput,
+): Promise<RecurringMovement> {
+  const response = await request<ApiResponse<RecurringMovement>>(
+    `/recurring-movements/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: input, token },
+  );
+  return response.body;
+}
+
+export async function deactivateRecurringMovement(
+  token: string,
+  id: string,
+): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/recurring-movements/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
+}
+
+export async function generateRecurringMovements(
+  token: string,
+): Promise<RecurringGenerationResult> {
+  const response = await request<ApiResponse<RecurringGenerationResult>>(
+    "/recurring-movements/generate",
+    { method: "POST", token },
+  );
+  return response.body;
 }
