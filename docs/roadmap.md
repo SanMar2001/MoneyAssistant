@@ -1,6 +1,6 @@
 # Roadmap por milestones
 
-**Última revisión:** 2026-12-18.
+**Última revisión:** 2026-12-22.
 **Relación con otros docs:** este archivo planifica el orden y las metas; [status.md](status.md) registra el estado real de cada ítem (IDs `BE-*`, `FE-*`, `AI-*`, `OPS-*`, `SEC-*`, `TEST-*`). Si cambia el plan, se actualiza aquí; si cambia el estado, se actualiza `status.md`.
 
 ## Prioridades
@@ -30,7 +30,7 @@ Basado en [architecture.md](architecture.md). El backend es la autoridad de auth
 | **B4 · Resúmenes** | P1 | Entender la actividad financiera | BE-DOM-10 | Balance, por categoría y por período; excluye soft-deleted; tests de agregación y redondeo | B3 |
 | **B5 · Cuentas y movimientos asociados** | P2 | Registrar si ingresos/gastos ocurrieron en Efectivo o en una cuenta bancaria | ADR-0007 + migración, servicios/rutas y UI según alcance | Cuenta Efectivo owner-scoped provisionada por usuario; cuentas bancarias adicionales; movimientos income/expense asociados a cuenta; categorías expresan motivo del gasto/ingreso; ownership y migración cubiertos por tests. Saldos iniciales y transferencias propias requieren decisión aparte | B3 |
 | **B5.1 · Saldos e historial de cuentas** | P1 | Saber cuánto hay en cada cuenta y cómo cambió en el tiempo | ADR-0008 + migración, servicios/rutas, UI `/accounts` y tipo `transfer` | Saldo inicial editable; saldo derivado por cuenta (nunca almacenado); historial mensual derivado; transferencias entre cuentas propias excluidas de ingresos/gastos/dashboard; borrado de cuenta referenciada → 409 y Efectivo no borrable; migración con enum y downgrade revisados; tests backend/frontend y UI verificada | B4, B5, ADR-0008 |
-| **B6 · Presupuestos y recurrentes** | P2 | Control de gasto y automatización | ADR-0009 + migración, servicios/rutas y tests | ADR-0009 aceptado; presupuestos mensuales explícitos por categoría con progreso derivado; recurrencias mensuales sin duplicados (idempotencia); tests; UI fuera de B6. Implementado en backend/API con migración `c4a8e2f19b70`; UI diferida | B4 |
+| **B6 · Presupuestos y recurrentes** | P2 | Control de gasto y automatización | ADR-0009 + migración, servicios/rutas y tests | ADR-0009 aceptado; presupuestos mensuales explícitos por categoría con progreso derivado; recurrencias mensuales sin duplicados (idempotencia); tests; UI fuera de B6. Implementado en backend/API con migración `c4a8e2f19b70`; UI y panel del dashboard añadidos en fase frontend posterior el 2026-12-22 | B4 |
 | **B7 · Frontera de IA y tools** | P2 | Asistente sobre servicios validados | AI-01…03 | ADR aceptado; tools tipadas respaldadas por servicios; sin SQL arbitrario; confirmación de mutaciones; fallos del modelo aislados; tests de tools | B3, B4 |
 
 ### Plan de ejecución B5
@@ -58,7 +58,7 @@ Basado en [architecture.md](architecture.md). El backend es la autoridad de auth
 2. **Servicios y API:** CRUD owner-scoped de presupuestos con `spent`/`remaining` derivados del ledger activo; CRUD/desactivación de plantillas recurrentes mensuales income/expense; `POST /recurring-movements/generate` explícito e idempotente con ajuste de fin de mes, corte en `min(end_date, today)` y protección ante concurrencia; bloqueo 409 de categoría/cuenta con plantilla activa. UI fuera de B6.
 3. **Gate de cierre:** migración con datos legacy y downgrade; suite backend completa y Ruff; sin cambios frontend en B6.
 
-**Estado:** ✅ B6 backend/API cerrada el 2026-12-18. ADR-0009 aceptado el 2026-12-18. Pasos 1–3 completados: migración `c4a8e2f19b70` con upgrade/downgrade y constraints probados; `budgets` y `recurring-movements` con generación idempotente/concurrente, aislamiento por owner, reglas de dinero/fechas y bloqueos 409; backend con 130 tests y Ruff en verde. La UI de presupuestos y recurrentes (incluida su integración futura en dashboard) queda diferida a una fase posterior.
+**Estado:** ✅ B6 backend/API cerrada el 2026-12-18. ADR-0009 aceptado el 2026-12-18. Pasos 1–3 completados: migración `c4a8e2f19b70` con upgrade/downgrade y constraints probados; `budgets` y `recurring-movements` con generación idempotente/concurrente, aislamiento por owner, reglas de dinero/fechas y bloqueos 409; backend con 130 tests y Ruff en verde. La fase frontend posterior de UI de presupuestos y recurrentes (incluida la integración de presupuestos del mes en el dashboard) quedó implementada el 2026-12-22: `/budgets`, `/recurring-movements`, Route Handlers same-origin y tests automatizados; frontend con 244 tests, lint y build en verde. La verificación manual/E2E en navegador contra backend real sigue pendiente.
 
 ## Milestone Frontend (MF)
 
@@ -71,7 +71,7 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 | **F2 · Shell y sistema de diseño** | P1 | Marco accesible y consistente | Layout, navegación, componentes base, estados carga/vacío/error | Navegación por teclado; HTML semántico; componentes reutilizables; responsive base | F0 |
 | **F3 · Categorías (UI)** | P1 | Gestionar categorías | Listar/crear/editar/borrar con estados y confirmación | CRUD contra API real; validación de UX; errores backend mostrados; tests de formularios | F1, F2, B2 |
 | **F4 · Movimientos (UI)** | P1 | Registrar y revisar movimientos | Alta/edición/borrado lógico, filtros por fecha/categoría/tipo | Formulario validado; montos y fechas correctos; confirmación de borrado; tests de flujo | F1, F2, F3, B3 |
-| **F5 · Dashboard y resúmenes** | P1 | Ver balance y patrones del mes | Resumen del mes seleccionado con ingresos, gastos, balance, categorías y comparación con el mes anterior; navegación entre meses (ADR-0006) | Datos del backend como única verdad; estados vacío/error; mes actual por defecto; navegación mensual; no persiste ni recalcula balances en frontend | F4, B4 |
+| **F5 · Dashboard y resúmenes** | P1 | Ver balance y patrones del mes | Resumen del mes seleccionado con ingresos, gastos, balance, categorías y comparación con el mes anterior; navegación entre meses (ADR-0006); presupuestos del mes seleccionado desde el backend (ADR-0009) | Datos del backend como única verdad; estados vacío/error; mes actual por defecto; navegación mensual; no persiste ni recalcula balances en frontend | F4, B4 |
 | **F6 · Asistente (UI)** | P2 | Chat con tools | Conversación, confirmación de acciones, manejo de fallos | No llama a Ollama directo desde el navegador; mutaciones requieren confirmación; render de salida no ejecutable | F5, B7 |
 | **F7 · Endurecimiento** | P2 | Calidad continua | A11y, responsive, seguridad, observabilidad básica | Auditoría a11y; manejo de errores consistente; sin secretos en bundle; tests de flujos críticos | F2–F5 |
 

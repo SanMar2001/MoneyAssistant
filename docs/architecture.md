@@ -17,7 +17,7 @@ The design objective is not to delegate financial correctness to the model. The 
 ```mermaid
 flowchart TD
     Client["HTTP client / API docs"]
-    UI["Next.js app<br/>frontend/ (F0–F5 + accounts/transfers: shell + auth + categories + movements + dashboard)"]
+    UI["Next.js app<br/>frontend/ (shell + auth + categories + movements + accounts/transfers + budgets + recurring + dashboard)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
     Auth["Auth, user, category, movement, account, budget & recurring routers"]
     Services["User, category, movement, account, budget & recurring services"]
@@ -66,7 +66,7 @@ MoneyAssistant/
 ├── README.md
 ├── AGENTS.md
 ├── docker-compose.yml
-├── frontend/                 # Next.js App Router + TS app (F0–F5 + B5.1 accounts/transfers)
+├── frontend/                 # Next.js App Router + TS app (F0–F5/F7 + B5.1/B6 UI)
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -313,7 +313,7 @@ Accepted decisions:
 - **Accounts and movement classification:** [ADR-0007](decisions/0007-accounts-and-movement-classification.md) defines a per-user default Efectivo account, optional bank accounts, and ordinary income/expense movements associated with the account used. B5 implements owner-scoped accounts, provisions Efectivo for new/existing users, backfills legacy movements, and provides account-linked movement CRUD/UI. PostgreSQL migration/API suites pass and the user confirmed the portal flow on 2026-12-14. A payment to another person remains an expense with its purpose category; no third-party account or internal transfer model is included.
 - **Account balances and transfers:** [ADR-0008](decisions/0008-account-balances-and-transfers.md) (accepted 2026-12-17) defines an editable opening balance, a derived per-account balance and monthly history, and `transfer` movements between the owner's own accounts that stay out of income/expense summaries. It supersedes ADR-0007's deferral of balances and transfers; phase B5.1 implements it. Persistence, backend services/API and frontend are in place (migration `9b2e4d7a1c63`: `accounts.opening_balance`, nullable `movements.category_id`, `transfer_account_id`, composite FK, shape CHECKs and enum `transfer`; account balance/history/PATCH/DELETE routes; transfer validation and explicit summary exclusion; `/accounts` UI and transfer option in `/movements`). E2E verification passed on 2026-12-18 against a real backend with an isolated/disposable database migrated to `9b2e4d7a1c63`, which was removed afterwards.
 - **Monthly dashboard:** [ADR-0006](decisions/0006-dashboard-monthly-summary.md) defines the F5 scope and month navigation over backend summaries.
-- **Budgets and recurring movements:** [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md) (accepted and implemented in backend/API on 2026-12-18) defines explicit monthly category budgets with derived `spent`/`remaining` (transfers excluded) and monthly income/expense recurring templates with explicit, idempotent materialization keyed by template plus scheduled occurrence date. Migration `c4a8e2f19b70`, models/services/routes and PostgreSQL tests are in place; frontend budget/recurring UI is a later phase.
+- **Budgets and recurring movements:** [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md) (accepted 2026-12-18) defines explicit monthly category budgets with derived `spent`/`remaining` (transfers excluded) and monthly income/expense recurring templates with explicit, idempotent materialization keyed by template plus scheduled occurrence date. Migration `c4a8e2f19b70`, models/services/routes and PostgreSQL tests are in place; frontend `/budgets`, `/recurring-movements` and the selected-month dashboard budget panel were implemented on 2026-12-22 with same-origin Route Handlers and automated RTL/Route Handler tests (manual E2E pending).
 
 Still open:
 
@@ -364,7 +364,8 @@ and is implemented in F1:
   `API_BASE_URL` env var (`frontend/.env.example`).
 - `src/lib/api/client.ts` is a `server-only`, typed client for `/auth/login`,
   `/users/me`, `/categories`, `/accounts` (balances, updates, deletes and
-  monthly history) and `/movements` (including transfers). It maps 401/403 to
+  monthly history), `/movements` (including transfers), `/budgets` and
+  `/recurring-movements` (templates and explicit generation). It maps 401/403 to
   distinct typed errors, preserves backend error detail for conflict mapping,
   and reports timeout/network failures explicitly.
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
@@ -503,6 +504,35 @@ F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-mont
 - The page shows income, expenses, net balance, previous-month metrics, and
   category totals. Money stays in decimal strings and is formatted without a
   float conversion. Empty and API error states remain explicit.
+- It also loads `/budgets/` and `/categories/` server-side and shows budgets for
+  the selected month with backend-derived `spent`/`remaining`; budget load
+  errors are isolated from the summary, and a link goes to `/budgets` (B6
+  frontend, 2026-12-22).
+
+B6 frontend adds budgets and recurring movements (2026-12-22):
+
+- `/budgets` is a private Server Component that loads owner-scoped budgets and
+  categories, renders backend `amount`/`spent`/`remaining` without local
+  recalculation, offers create/edit/delete through same-origin Route Handlers,
+  validates `YYYY-MM` and positive exact amounts (max two decimals), uses
+  two-step inline deletion confirmation, and maps duplicate 409, 404, 403, 401
+  expiry, timeout and network failures distinctly.
+- `/recurring-movements` loads templates, categories and accounts server-side.
+  The manager alternates create/edit with labelled selects, keeps `type` and
+  `start_date` immutable on edit (PATCH omits them), sends blank optional
+  description/end date as `null`, validates dates/amounts locally, confirms
+  deactivation in two steps, and exposes an explicit generate button that calls
+  `POST /api/recurring-movements/generate` and announces the returned
+  `generated_count`; it never generates on page load.
+- `POST /api/budgets`, `PATCH`/`DELETE /api/budgets/[id]`,
+  `POST /api/recurring-movements`, `PATCH`/`DELETE /api/recurring-movements/[id]`
+  and `POST /api/recurring-movements/generate` validate `Origin`, session cookie,
+  UUID-shaped route IDs, request bodies/immutable fields, inject the Bearer token
+  server-side and map upstream failures without exposing tokens.
+- `src/lib/api/browser.ts` continues to centralize same-origin client fetches and
+  now returns parsed success bodies so the explicit generation count can be
+  displayed; 204 responses remain valid success. `AppNav` includes `/budgets`
+  and `/recurring-movements`.
 
 F7 hardens the frontend (2026-12-17):
 
@@ -521,7 +551,9 @@ F7 hardens the frontend (2026-12-17):
 
 Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
+- Budgets, recurring movements and selected-month dashboard budget progress (B6/ADR-0009) implemented in backend/API and frontend with automated tests; manual browser E2E pending.
 - Hardening (F7) implemented; baseline CSP keeps `'unsafe-inline'` until a per-request nonce strategy is added.
+- Assistant UI (F6/B7) not implemented; local Ollama/Qwen integration remains planned.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
@@ -556,7 +588,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
-- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted and backend/API implemented 2026-12-18; UI later).
+- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
 
 Still to record when decided:
 

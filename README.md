@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, and a monthly dashboard. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, accounts/transfers, budgets, recurring movements, and a monthly dashboard. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -38,8 +38,9 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Categories UI (F3): `/categories` lists, creates, renames and deletes owner-scoped categories through same-origin Route Handlers, with local validation, distinct backend errors (409 duplicate vs in-use, 401/403/404/422, network) and inline delete confirmation.
 - Movements UI (F4/B5.1): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation, client-side date/category/type filters (the backend list route has no filters or pagination), account selection and `Transferencia`/`transfer` between the owner's own accounts (no category, immutable type on edit).
 - Accounts UI (B5.1, ADR-0008): `/accounts` lists opening/current balances exactly as returned by the backend, creates accounts with optional opening balance, renames/edits opening balance, deletes with confirmation (default/in-use 409 handled distinctly) and renders monthly balance history from `by_period` with account selection and empty/error/loading states.
-- Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006).
-- Budgets and recurring movements API (B6, ADR-0009): owner-scoped `/budgets` CRUD with derived `spent`/`remaining` per category/month and `/recurring-movements` monthly income/expense template CRUD, deactivation, and explicit idempotent `POST /recurring-movements/generate`. UI is deferred to a later frontend phase.
+- Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006), plus the selected month's budgets with backend-derived spent/remaining values.
+- Budgets UI (B6/ADR-0009): `/budgets` lists, creates, edits and deletes owner-scoped monthly category budgets through same-origin Route Handlers, displaying backend `spent`/`remaining` exactly, with local month/amount validation, distinct 409 duplicate mapping, 401 expiry handling and two-step delete confirmation.
+- Recurring movements UI (B6/ADR-0009): `/recurring-movements` manages monthly income/expense templates (income/expense only, immutable type and start date on edit, optional description/end date) and exposes an explicit idempotent "Generate due movements" action reporting the backend `generated_count`; mutations use same-origin Route Handlers with confirmation before deactivation.
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -53,8 +54,9 @@ a real backend with an isolated/disposable migrated database (2026-12-18).
 Budgets and monthly recurring movements
 ([ADR-0009](docs/decisions/0009-budgets-and-recurring-transactions.md)) are
 implemented in backend services/API with migration `c4a8e2f19b70` and PostgreSQL
-tests; their frontend UI and AI tooling are still pending. Do not treat the
-current API as production-ready or expose it to an untrusted network.
+tests, and in the frontend (`/budgets`, `/recurring-movements`, and the
+selected-month budget panel on `/`). AI tooling is still pending. Do not treat
+the current API as production-ready or expose it to an untrusted network.
 
 ## Repository layout
 
@@ -65,7 +67,7 @@ current API as production-ready or expose it to an untrusted network.
 ├── docker-compose.yml
 ├── .env                         # local only; never commit
 ├── docs/                        # architecture and decision records
-├── frontend/                     # Next.js App Router, BFF auth + shell + categories/movements/accounts UI
+├── frontend/                     # Next.js App Router, BFF auth + shell + financial UI
 └── backend/
     ├── AGENTS.md
     ├── .env                     # local backend settings; never commit
@@ -110,7 +112,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 ### Planned / undecided
 
-- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, and monthly dashboard UI are implemented; budget and recurring UI is deferred. Client-state approach remains undecided and can stay native until a concrete need appears.
+- Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, budgets, recurring movements, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
 - Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
 - AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
 
@@ -191,7 +193,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, and B6 budgets/recurring ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically).
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, and B6 budgets/recurring ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically). Frontend `npm test` covers pages, managers and same-origin Route Handlers for auth, categories, movements, accounts, budgets and recurring movements.
 
 ```bash
 cd backend
@@ -199,7 +201,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Last verified: `130 passed` and `All checks passed!` (2026-12-18, B6 backend closure). PostgreSQL must be running; the suite does not use the development database.
+Backend last verified: `130 passed` and `All checks passed!` (2026-12-18, B6 backend closure). The B6 frontend phase did not modify backend code or migrations.
 
 ### Frontend
 
@@ -233,20 +235,26 @@ the same `Origin`/cookie/Bearer rules; it supports transfers between the
 owner's own accounts. `/accounts` loads accounts and monthly balance history
 server-side and mutates through `POST /api/accounts` and `PATCH`/`DELETE
 /api/accounts/[id]` (Origin/cookie/Bearer rules, exact opening balances,
-distinct 409 default-account/in-use errors). Amounts stay exact decimal strings
-(at most two decimals in the UI) and are never parsed as floats;
-date/category/type filters run in the client because the backend list route has
-no filters or pagination. Frontend lint/test/build was last verified green with
-173 tests (2026-12-18). The B5.1 E2E flow was verified end-to-end in Chrome
-headless against a real backend with an isolated/disposable database migrated
-to `9b2e4d7a1c63` (2026-12-18): accounts, balances, monthly history,
+distinct 409 default-account/in-use errors). `/budgets` mutates through
+`POST /api/budgets` and `PATCH`/`DELETE /api/budgets/[id]`, showing
+backend-derived spent/remaining amounts; `/recurring-movements` mutates through
+`POST /api/recurring-movements`, `PATCH`/`DELETE /api/recurring-movements/[id]`
+and the explicit `POST /api/recurring-movements/generate` action. Amounts stay
+exact decimal strings (at most two decimals in the UI) and are never parsed as
+floats; date/category/type filters run in the client because the backend list
+route has no filters or pagination. Frontend lint/test/build was verified green
+with 244 tests (2026-12-22). The B6 budget/recurring UI was verified with
+automated RTL and Route Handler tests; manual browser E2E against a live backend
+is still pending. The B5.1 E2E flow was verified end-to-end in Chrome headless
+against a real backend with an isolated/disposable database migrated to
+`9b2e4d7a1c63` (2026-12-18): accounts, balances, monthly history,
 default/in-use 409s, transfer create/edit and unchanged dashboard totals; the
 disposable database was removed afterwards.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend test/lint/build pass (173 tests, including
-F5-specific tests in `frontend/src/app/(app)/page.test.tsx`).
+December 2026 movements. Frontend test/lint/build pass (244 tests, including
+F5/budget-panel tests in `frontend/src/app/(app)/page.test.tsx`).
 
 F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline
 security headers/CSP in `frontend/next.config.ts`, app error boundary and 404

@@ -6,14 +6,14 @@ These instructions apply repository-wide. Read the nearest scoped `AGENTS.md` be
 
 - Inspect the code and configuration before changing or documenting behavior.
 - Distinguish **implemented**, **planned**, and **proposed**. Do not present roadmap items as working features.
-- `frontend/` is a Next.js App Router + TypeScript app (F0–F5; see `docs/decisions/0003-frontend-stack.md`). BFF auth/token storage (ADR-0004), shell/base design system (ADR-0005), categories UI, movements UI, and the monthly dashboard scope (ADR-0006) are implemented or accepted; client-state approach remains undecided. Keep implementation and validation status current in `docs/status.md`.
+- `frontend/` is a Next.js App Router + TypeScript app (F0–F5 and F7 implemented; F6 assistant pending; see `docs/decisions/0003-frontend-stack.md`). BFF auth/token storage (ADR-0004), shell/base design system (ADR-0005), categories UI, movements UI, accounts/transfers UI, the monthly dashboard scope (ADR-0006), and budgets/recurring movements UI with dashboard budget integration (ADR-0009) are implemented; client-state approach remains undecided. Keep implementation and validation status current in `docs/status.md`.
 - Local Ollama/Qwen inference has been discussed but is not implemented in the tracked code.
 - Category and Movement are owner-scoped in the backend; preserve that ownership filter in every read/write.
 
 ## Repository boundaries
 
 - `backend/`: Python API, persistence, authentication, migrations, and domain services. Follow `backend/AGENTS.md`.
-- `frontend/`: Next.js App Router + TypeScript app (BFF auth, shell/design primitives, categories, movements, and monthly dashboard). Follow `frontend/AGENTS.md`; confirm undecided product/security choices before implementing them.
+- `frontend/`: Next.js App Router + TypeScript app (BFF auth, shell/design primitives, categories, movements, accounts/transfers, budgets, recurring movements, and monthly dashboard). Follow `frontend/AGENTS.md`; confirm undecided product/security choices before implementing them.
 - `docs/architecture.md`: record current architecture and accepted decisions; label proposals clearly.
 
 ## General engineering rules

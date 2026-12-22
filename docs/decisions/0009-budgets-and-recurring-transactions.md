@@ -170,5 +170,21 @@ verified on 2026-12-18:
   idempotency via `ON CONFLICT DO NOTHING`. Active templates block category or
   account deletion with 409; generated movements stay materialized after edit
   or soft-delete and are never removed automatically.
-- Backend suite: 130 tests passing and Ruff clean. Frontend budget/recurring UI
-  remains out of scope and unimplemented.
+- Backend suite: 130 tests passing and Ruff clean.
+
+Frontend UI phase implemented 2026-12-22:
+
+- `/budgets` lists/creates/edits/deletes owner-scoped monthly category budgets
+  via same-origin Route Handlers (`POST /api/budgets`,
+  `PATCH`/`DELETE /api/budgets/[id]`), displays backend-derived
+  `spent`/`remaining`/`currency` without local recalculation, validates month
+  and exact decimal amounts, and confirms deletion in two steps.
+- `/recurring-movements` manages monthly income/expense templates via
+  `POST /api/recurring-movements` and `PATCH`/`DELETE /api/recurring-movements/[id]`
+  (immutable `type`/`start_date` omitted on PATCH), confirms deactivation, and
+  triggers generation only through an explicit button calling
+  `POST /api/recurring-movements/generate` and reporting `generated_count`.
+- `/` shows the selected month's budgets from backend values with isolated error
+  handling; `AppNav` links both new routes.
+- Frontend verification: 244 tests, lint and build passing. Manual/E2E browser
+  verification against a real backend remains pending.
