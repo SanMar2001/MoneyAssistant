@@ -3,11 +3,11 @@ import type { ButtonHTMLAttributes } from "react";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const base =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full py-2 whitespace-nowrap text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full py-2 whitespace-nowrap text-sm font-medium transition-[color,background-color,box-shadow,scale] disabled:cursor-not-allowed disabled:opacity-60";
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-ink px-5 text-canvas enabled:hover:bg-muted",
+    "bg-ink px-5 text-canvas enabled:hover:bg-muted enabled:hover:shadow-lift enabled:active:scale-[0.97]",
   secondary:
     "bg-panel-strong px-5 enabled:hover:bg-line-strong/50",
   // Quiet row actions (edit, delete, discard).

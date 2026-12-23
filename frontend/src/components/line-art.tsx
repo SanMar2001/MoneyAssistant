@@ -71,7 +71,11 @@ function CoinStack({ coins, x }: { coins: number; x: number }) {
   return Array.from({ length: coins }, (_, index) => {
     const top = 129 - index * 11;
     return (
-      <g className="fill-panel" key={index}>
+      <g
+        className="fill-panel animate-drop"
+        key={index}
+        style={{ animationDelay: `${index * 60}ms` }}
+      >
         <path d={`M${x - 36} ${top}v11a36 9 0 0 0 72 0v-11`} fill="inherit" />
         <ellipse cx={x} cy={top} fill="inherit" rx="36" ry="9" />
       </g>
@@ -99,9 +103,12 @@ export function BalanceDiagram({
       <path d="M8 150H352" />
       <CoinStack coins={earned} x={82} />
       <CoinStack coins={spent} x={278} />
-      <g transform="translate(150 24) scale(2.5)">
-        <path className="fill-panel" d={bubble} vectorEffect="non-scaling-stroke" />
-        <path d={sign} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {/* The assistant arrives once the coins have landed. */}
+      <g className="animate-rise [animation-delay:500ms]">
+        <g transform="translate(150 24) scale(2.5)">
+          <path className="fill-panel" d={bubble} vectorEffect="non-scaling-stroke" />
+          <path d={sign} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </g>
       </g>
       <path d="M126 96H146M214 96H234" strokeDasharray="3 5" />
       <Tag x={82} y={166}>

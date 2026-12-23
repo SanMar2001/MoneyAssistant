@@ -30,7 +30,7 @@ export function BudgetProgress({
         role="meter"
       >
         <div
-          className={`h-full ${over ? "bg-danger" : "bg-ink"}`}
+          className={`h-full origin-left animate-grow ${over ? "bg-danger" : "bg-ink"}`}
           style={{ width: `${Math.min(percent, 100)}%` }}
         />
       </div>

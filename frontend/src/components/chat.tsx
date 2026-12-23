@@ -36,14 +36,14 @@ export function ChatMessage({
   const t = useMessages().chat;
   if (role === "user") {
     return (
-      <div className="max-w-[85%] self-end bg-ink px-4 py-3 text-canvas sm:max-w-[65%]">
+      <div className="max-w-[85%] animate-rise self-end bg-ink px-4 py-3 text-canvas sm:max-w-[65%]">
         <span className="sr-only">{t.you} </span>
         <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
       </div>
     );
   }
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-6">
+    <div className="grid animate-rise grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-6">
       <Mark className="mt-0.5 size-6" />
       <div className="max-w-prose text-lg leading-relaxed tracking-tight">
         <span className="sr-only">{t.assistant} </span>
@@ -115,7 +115,7 @@ export function ActionCard({
     <section
       aria-label={t.proposal(summary)}
       // Dashed until it is really recorded; solid once it is.
-      className={`flex flex-col gap-5 border p-4 sm:ml-12 sm:max-w-lg sm:p-6 ${
+      className={`flex animate-rise flex-col gap-5 border p-4 shadow-lift sm:ml-12 sm:max-w-lg sm:p-6 ${
         {
           pending: "border-dashed border-ink",
           confirming: "border-dashed border-ink",

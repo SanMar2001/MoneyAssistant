@@ -9,7 +9,7 @@ libraries, or state/data-fetching libraries.
 
 - Next.js (App Router) + React + TypeScript.
 - npm with a committed `package-lock.json` (no pnpm/yarn/bun).
-- Tailwind CSS with the project tokens in `src/app/globals.css` (ADR-0012, proposed);
+- Tailwind CSS with the project tokens in `src/app/globals.css` (ADR-0012);
   see [design-system.md](../docs/design-system.md).
 - ESLint via the Next.js default config.
 - Vitest + React Testing Library + jsdom for unit/component tests.
@@ -82,7 +82,7 @@ executing them.
   per-screen button/field styles. `Page` owns the page `<main
   id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
   `focus-visible` styles. No component library.
-- Design system ([guide](../docs/design-system.md), ADR-0012 proposed): style with
+- Design system ([guide](../docs/design-system.md), ADR-0012): style with
   tokens (`text-muted`, `bg-panel`, `rows`, `link`…), never with `dark:` or raw
   palette colors. Monochrome: color only for income, expense and errors; no
   shadows, glows or gradients. The theme lives in the `ma_theme` cookie, read by the
