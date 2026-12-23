@@ -1,12 +1,11 @@
 # ADR-0012: Sistema de diseño monocromo, selector de tema y componentes del asistente
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 - **Deciders:** Project owner
 - **Relates to:** ADR-0003, ADR-0004, ADR-0005, ADR-0010, ADR-0011, F6
 
-> La implementación está en el árbol de trabajo para poder evaluarla. El estado
-> sigue siendo propuesto hasta que el propietario la acepte.
+> Aceptado por el propietario el 2026-12-23.
 
 ## Contexto
 
@@ -34,20 +33,24 @@ lenguaje visual, no la marca, los textos ni la tipografía.
 1. **Tokens en CSS.** `globals.css` define color, tipografía y movimiento con
    `@theme` de Tailwind. Cada color declara ambos temas una vez con `light-dark()`.
 2. **Dirección visual monocroma.** Blanco, negro y gris; bloques rectos, botones en
-   píldora, líneas finas, títulos a dos tonos y dibujos geométricos. Sin sombras,
-   brillos ni degradados.
+   píldora, líneas finas, títulos a dos tonos y dibujos de trazo fino. Una sombra
+   suave da profundidad y las animaciones de entrada son breves, ocurren una sola
+   vez y se desactivan con `prefers-reduced-motion`. Sin degradados.
 3. **Color solo con significado:** ingreso, gasto y error. Siempre va con signo,
    ícono o texto. El gasto no usa el color de error.
 4. **Selector de tema: Sistema, Claro y Oscuro.** También está en el inicio de
    sesión. Guarda la elección en la cookie `ma_theme`, que el servidor lee para
    escribir `data-theme` en `<html>`. No hay destello inicial ni scripts en línea. El
    cambio se anima con View Transitions y respeta `prefers-reduced-motion`.
-5. **Menú lateral desde 1024 px.** En pantallas menores queda arriba. Conserva los
-   nombres, el orden y las rutas; la reorganización sigue en ADR-0011.
+5. **Menú lateral desde 1024 px.** En pantallas menores queda arriba. Conserva el
+   orden y las rutas; los nombres están traducidos y la reorganización sigue en
+   ADR-0011.
 6. **Tipografía propia.** Hanken Grotesk variable (35 KB, licencia OFL) se guarda en
    el repositorio y se carga con `next/font/local`. No usa CDN, no descarga nada al
    compilar y cumple `font-src 'self'`.
-7. **El asistente se distingue por geometría y tipografía.** Los componentes solo
+7. **El asistente se distingue por su marca y la tipografía.** La marca es una
+   burbuja de chat con signo de dinero, y el resumen compara ingresos y gastos con
+   dos pilas de monedas. Los componentes solo
    presentan datos y muestran la salida del modelo como texto plano. Una propuesta
    lleva borde punteado hasta que se registra.
 8. **Sin dependencias nuevas.**
@@ -89,7 +92,8 @@ semánticas del shell y las reglas de accesibilidad.
 - El tema se guarda por navegador, no en la cuenta. No es un dato sensible.
 - En navegadores sin View Transitions, el tema cambia sin fundido.
 - Las pantallas nuevas usan tokens. Volver a `dark:` o a la paleta de Tailwind rompe
-  la coherencia, y hoy ninguna regla automática lo impide.
+  la coherencia; `src/design-tokens.test.ts` falla si aparece un color fuera de
+  `globals.css`. Sombras y animaciones no se verifican de forma automática.
 - El repositorio incluye un archivo de fuente y su licencia, que se actualizan a
   mano.
 - La interfaz está en español e inglés, sin mezcla, desde la enmienda de ADR-0011.
@@ -104,4 +108,5 @@ semánticas del shell y las reglas de accesibilidad.
   servidor, cambio con las flechas del teclado y regreso a Sistema.
 - axe-core sin incumplimientos de WCAG A y AA en las pantallas revisadas. Los
   contrastes de los tokens se calcularon aparte y cumplen AA.
+- El propietario revisó la interfaz manualmente en el navegador.
 - Pendiente: lector de pantalla, otros navegadores y dispositivos físicos.

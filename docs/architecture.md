@@ -658,7 +658,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
 - [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
 - [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI pending).
-- [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (proposed 2026-12-23).
+- [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (accepted 2026-12-23).
 
 Still to record when decided:
 

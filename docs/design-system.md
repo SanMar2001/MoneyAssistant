@@ -1,13 +1,13 @@
 # Sistema de diseño
 
 Guía breve de la interfaz de MoneyAssistant. La decisión y sus alternativas están
-en [ADR-0012](decisions/0012-design-system.md) (propuesto). Los valores viven en
+en [ADR-0012](decisions/0012-design-system.md) (aceptado). Los valores viven en
 `frontend/src/app/globals.css`; si esta guía y el código difieren, manda el código.
 
 ## Principios
 
-1. **Blanco, negro y gris.** No hay sombras, brillos ni degradados. La jerarquía sale
-   del tamaño, el espacio y las líneas finas.
+1. **Blanco, negro y gris.** La jerarquía sale del tamaño, el espacio, las líneas
+   finas y una sombra suave (`shadow-lift`) en bloques y propuestas. Sin degradados.
 2. **El color significa algo.** Solo marca ingresos, gastos, errores y presupuestos
    excedidos, y siempre lo acompaña un signo, un ícono o un texto.
 3. **La cifra manda.** El dinero va en números tabulares y es lo más grande de su
@@ -66,8 +66,11 @@ componentes no se usan `dark:` ni colores de la paleta de Tailwind.
 - **Espaciado:** la escala de 4 px de Tailwind. Referencias: 8 px entre bloques, 16 px
   en cada fila y 40–56 px entre secciones.
 - **Formas:** bloques rectos, botones en píldora y campos con esquinas de 4 px.
-- **Movimiento:** 160 ms en controles. `animate-pulse` (el signo de la marca) y `animate-sweep` son para
-  esperas; `animate-orbit`, para el dibujo inicial del asistente.
+- **Movimiento:** 160 ms en controles. Las entradas ocurren una sola vez:
+  `animate-rise` (contenido y mensajes), `animate-drop` (monedas) y `animate-grow`
+  (barras de presupuesto). `animate-pulse` (el signo de la marca) y `animate-sweep`
+  son para esperas; `animate-orbit`, para el dibujo inicial del asistente. Solo se
+  animan opacidad y transformaciones, y `prefers-reduced-motion` las desactiva.
 
 ## Clases de apoyo
 

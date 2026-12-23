@@ -4,7 +4,7 @@
 - **Date:** 2026-12-14
 - **Deciders:** Project owner (F2 scope)
 - **Relates to:** ADR-0003 (frontend stack), ADR-0004 (auth), F2
-- **Partially replaced by:** [ADR-0012](0012-design-system.md), if accepted (proposed 2026-12-23)
+- **Partially replaced by:** [ADR-0012](0012-design-system.md) (accepted 2026-12-23)
 
 ## Context
 
