@@ -372,6 +372,24 @@ describe("RecurringMovementsManager", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps editing when deactivate is pressed, so saving never creates a duplicate", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    renderManager();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Deactivate / }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(navigation.refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/recurring-movements/t1",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+  });
+
   it("deactivates over DELETE and reports missing/network failures", async () => {
     const fetchMock = vi
       .fn()

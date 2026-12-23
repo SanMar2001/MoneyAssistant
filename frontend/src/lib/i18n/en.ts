@@ -9,6 +9,7 @@ export const en: Messages = {
   shell: {
     skipToContent: "Skip to content",
     mainNav: "Main",
+    movementsNav: "Movements sections",
     nav: {
       home: "Home",
       accounts: "Accounts",

@@ -92,6 +92,7 @@ Están en `frontend/src/components/`.
 |---|---|
 | `Page` | Toda pantalla del menú: contiene el `<main>` y el único `<h1>` |
 | `AppNav` | Menú lateral desde 1024 px; en pantallas menores, arriba y con salto de línea |
+| `MovementsNav` | Subnavegación en píldoras sobre el título; el layout la muestra solo en Movimientos, Recurrentes y Categorías |
 | `ThemeSelector` | Elegir el tema; uno por pantalla |
 | `LanguageSelector` | Elegir el idioma; uno por pantalla, junto al de tema |
 | `Button` `primary` | La acción principal de cada formulario |

@@ -575,7 +575,6 @@ export function RecurringMovementsManager({
                         onClick={() => {
                           setConfirmingId(template.id);
                           setDeleteError(null);
-                          setEditingId(null);
                         }}
                         variant="ghost"
                       >

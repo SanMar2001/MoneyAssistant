@@ -459,13 +459,16 @@ F2 adds the app shell and the base design system (ADR-0005):
 - Design tokens (light/dark), a self-hosted font and presentational assistant
   components live in `globals.css` and `src/components/`
   ([guide](design-system.md), [ADR-0012](decisions/0012-design-system.md),
-  implemented in the working tree, decision still proposed). No component library.
+  accepted 2026-12-23). No component library.
   `ThemeSelector` stores the display theme in the non-sensitive `ma_theme` cookie;
   the root layout reads it to render `data-theme` without a flash.
 - The UI is available in Spanish (default) and English (ADR-0011 amendment,
   2026-12-23). Copy lives in `src/lib/i18n/es.ts` and `en.ts`; `LanguageSelector`
   stores the choice in the non-sensitive `ma_locale` cookie, which the server reads to
   render the texts and `<html lang>`. Routes have no locale prefix.
+- Navigation (ADR-0011, phase 1): `AppNav` lists Home, Movements, Budgets and
+  Accounts; `MovementsNav` links Movements, Recurring and Categories on those three
+  routes. The assistant destination arrives with F6.
 
 F3 adds categories (2026-12-14):
 

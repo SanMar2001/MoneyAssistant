@@ -347,7 +347,6 @@ export function BudgetsManager({
                         onClick={() => {
                           setConfirmingId(budget.id);
                           setDeleteError(null);
-                          setEditingId(null);
                         }}
                         variant="ghost"
                       >

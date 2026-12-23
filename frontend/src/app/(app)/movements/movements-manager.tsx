@@ -135,7 +135,7 @@ export function MovementsManager({
     accounts.find((account) => account.id !== firstAccountId)?.id ?? "";
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [type, setType] = useState<MovementType>("income");
+  const [type, setType] = useState<MovementType>("expense");
   const [categoryId, setCategoryId] = useState(firstCategoryId);
   const [accountId, setAccountId] = useState(firstAccountId);
   const [transferAccountId, setTransferAccountId] = useState(
@@ -174,7 +174,7 @@ export function MovementsManager({
 
   function resetForm() {
     setEditingId(null);
-    setType("income");
+    setType("expense");
     setCategoryId(firstCategoryId);
     setAccountId(firstAccountId);
     setTransferAccountId(firstTransferAccountId);

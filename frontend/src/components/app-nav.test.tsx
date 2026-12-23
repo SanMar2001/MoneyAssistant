@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from "@/test/english";
+import { cleanup, render, screen, within } from "@/test/english";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AppNav } from "./app-nav";
+import { AppNav, MovementsNav } from "./app-nav";
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -11,115 +11,76 @@ vi.mock("next/navigation", () => ({
 
 afterEach(cleanup);
 
-describe("AppNav", () => {
-  it("marks the current route with aria-current", () => {
-    navigation.pathname = "/";
-    render(<AppNav />);
+function renderAt(pathname: string) {
+  navigation.pathname = pathname;
+  return render(
+    <>
+      <AppNav />
+      <MovementsNav />
+    </>,
+  ).container;
+}
 
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
+const linksIn = (nav: HTMLElement) =>
+  within(nav)
+    .getAllByRole("link")
+    .map((link) => [link.textContent, link.getAttribute("href")]);
+
+describe("AppNav and MovementsNav", () => {
+  it("lists the main destinations by frequency of use", () => {
+    renderAt("/");
+    expect(linksIn(screen.getByRole("navigation", { name: "Main" }))).toEqual([
+      ["Home", "/"],
+      ["Movements", "/movements"],
+      ["Budgets", "/budgets"],
+      ["Accounts", "/accounts"],
+    ]);
+  });
+
+  it.each([
+    ["/", "Home"],
+    ["/budgets", "Budgets"],
+    ["/accounts", "Accounts"],
+  ])("marks only the current page at %s, without the sub-navigation", (path, name) => {
+    const container = renderAt(path);
+    expect(container.querySelectorAll("[aria-current]")).toHaveLength(1);
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
       "aria-current",
       "page",
+    );
+    expect(
+      screen.queryByRole("navigation", { name: "Movements sections" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/movements", "Movements"],
+    ["/recurring-movements", "Recurring"],
+    ["/categories", "Categories"],
+  ])("marks one page and the active section at %s", (path, name) => {
+    const container = renderAt(path);
+    const main = screen.getByRole("navigation", { name: "Main" });
+    const sub = screen.getByRole("navigation", { name: "Movements sections" });
+
+    expect(linksIn(sub)).toEqual([
+      ["Movements", "/movements"],
+      ["Recurring", "/recurring-movements"],
+      ["Categories", "/categories"],
+    ]);
+    expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(within(sub).getByRole("link", { name })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(main).getByRole("link", { name: "Movements" })).toHaveAttribute(
+      "aria-current",
+      "true",
     );
   });
 
-  it("does not mark other routes as current", () => {
-    navigation.pathname = "/login";
-    render(<AppNav />);
-
-    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
-      "aria-current",
-    );
+  it("marks nothing on an unknown route", () => {
     expect(
-      screen.getByRole("link", { name: "Accounts" }),
-    ).not.toHaveAttribute("aria-current");
-    expect(
-      screen.getByRole("link", { name: "Categories" }),
-    ).not.toHaveAttribute("aria-current");
-    expect(
-      screen.getByRole("link", { name: "Movements" }),
-    ).not.toHaveAttribute("aria-current");
-    expect(
-      screen.getByRole("link", { name: "Budgets" }),
-    ).not.toHaveAttribute("aria-current");
-    expect(
-      screen.getByRole("link", { name: "Recurring" }),
-    ).not.toHaveAttribute("aria-current");
-  });
-
-  it("links to accounts and marks the route with aria-current", () => {
-    navigation.pathname = "/accounts";
-    render(<AppNav />);
-
-    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute(
-      "href",
-      "/accounts",
-    );
-    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("marks the categories route with aria-current", () => {
-    navigation.pathname = "/categories";
-    render(<AppNav />);
-
-    expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("marks the movements route with aria-current", () => {
-    navigation.pathname = "/movements";
-    render(<AppNav />);
-
-    expect(screen.getByRole("link", { name: "Movements" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Categories" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("links to budgets and recurring movements and marks the current route", () => {
-    navigation.pathname = "/budgets";
-    render(<AppNav />);
-
-    expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute(
-      "href",
-      "/budgets",
-    );
-    expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Recurring" })).toHaveAttribute(
-      "href",
-      "/recurring-movements",
-    );
-    expect(screen.getByRole("link", { name: "Recurring" })).not.toHaveAttribute(
-      "aria-current",
-    );
-    cleanup();
-
-    navigation.pathname = "/recurring-movements";
-    render(<AppNav />);
-    expect(screen.getByRole("link", { name: "Recurring" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Budgets" })).not.toHaveAttribute(
-      "aria-current",
-    );
+      renderAt("/login").querySelectorAll("[aria-current]"),
+    ).toHaveLength(0);
   });
 });

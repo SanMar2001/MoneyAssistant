@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AppNav } from "@/components/app-nav";
+import { AppNav, MovementsNav } from "@/components/app-nav";
 import { LanguageSelector } from "@/components/language-selector";
 import { Mark } from "@/components/line-art";
 import { LogoutButton } from "@/components/logout-button";
@@ -40,7 +40,10 @@ export default async function AppLayout({
           <LogoutButton />
         </div>
       </header>
-      {children}
+      <div className="min-w-0">
+        <MovementsNav />
+        {children}
+      </div>
     </div>
   );
 }

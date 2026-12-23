@@ -8,6 +8,7 @@ export const es = {
   shell: {
     skipToContent: "Saltar al contenido",
     mainNav: "Principal",
+    movementsNav: "Secciones de Movimientos",
     nav: {
       home: "Inicio",
       accounts: "Cuentas",

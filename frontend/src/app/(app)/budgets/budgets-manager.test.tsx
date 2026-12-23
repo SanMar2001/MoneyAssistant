@@ -256,6 +256,40 @@ describe("BudgetsManager", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps editing when delete is pressed, so saving never creates a duplicate", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    renderManager();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit budget/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete budget/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(navigation.refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/budgets/b1",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+  });
+
+  it("clears the form when the budget being edited is deleted", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
+    );
+    renderManager();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit budget/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete budget/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Add budget" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Amount")).toHaveValue("");
+  });
+
   it("deletes after confirmation and reports 404/network failures", async () => {
     const fetchMock = vi
       .fn()

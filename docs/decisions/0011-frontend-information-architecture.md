@@ -5,9 +5,10 @@
 - **Deciders:** Project owner
 - **Relates to:** ADR-0004, ADR-0005, ADR-0006, ADR-0009, ADR-0010, F6
 
-> Aceptado el 2026-12-23. De "Decisión" solo están implementados el idioma (ver la
-> [enmienda](#enmienda-2026-12-23-interfaz-bilingüe)), el tema y el nombre "Inicio". La sección
-> "Contexto" describe el código del árbol de trabajo al 2026-12-23.
+> Aceptado el 2026-12-23. La fase 1 quedó completa el 2026-12-23: navegación y
+> subnavegación (sección 1, salvo el destino Asistente, que entrega F6), idioma (ver la
+> [enmienda](#enmienda-2026-12-23-interfaz-bilingüe)) y tema (sección 3). El resto de
+> "Decisión" sigue pendiente. La sección "Contexto" describe el código anterior a la fase 1.
 
 ## Contexto
 
@@ -183,6 +184,10 @@ Cada fase se cierra por separado, con pruebas, lint y build en verde en lo que t
 | **5. Aviso de recurrentes (aplazada)** | Cambio D y aviso en Inicio | El número coincide con lo que genera la acción; consultar no escribe datos | Fuera del alcance actual |
 
 Las fases 3 y 4 no dependen de F6 y pueden adelantarse.
+
+**Estado:** fase 1 completa (2026-12-23); las demás están pendientes. En las tres pantallas
+de Movimientos, la subnavegación marca la página actual con `aria-current="page"` y el
+destino principal se marca como sección activa con `aria-current="true"`.
 
 ## Decisiones del propietario (2026-12-23)
 

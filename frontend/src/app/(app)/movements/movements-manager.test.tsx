@@ -220,7 +220,7 @@ describe("MovementsManager", () => {
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({
-      type: "income",
+      type: "expense",
       category_id: food.id,
       account_id: cash.id,
       transfer_account_id: null,

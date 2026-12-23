@@ -82,10 +82,19 @@ executing them.
   per-screen button/field styles. `Page` owns the page `<main
   id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
   `focus-visible` styles. No component library.
+- Navigation (ADR-0011, phase 1 done): `AppNav` lists Home, Movements, Budgets and
+  Accounts; F6 adds the assistant. `MovementsNav` (same file, rendered by the
+  `(app)` layout) links Movements, Recurring and Categories on those three routes.
+  Only one link has `aria-current="page"`; the active section uses
+  `aria-current="true"`.
+- Forms shared by create/edit (`/movements`, `/budgets`, `/recurring-movements`):
+  leave edit mode only through `resetForm()`. Clearing `editingId` alone keeps the
+  old values in a "new" form and creates duplicates.
 - Design system ([guide](../docs/design-system.md), ADR-0012): style with
   tokens (`text-muted`, `bg-panel`, `rows`, `link`…), never with `dark:` or raw
-  palette colors. Monochrome: color only for income, expense and errors; no
-  shadows, glows or gradients. The theme lives in the `ma_theme` cookie, read by the
+  palette colors (`design-tokens.test.ts` enforces it). Monochrome: color only
+  for income, expense and errors; soft `shadow-lift` and one-time entrance
+  animations, no gradients. The theme lives in the `ma_theme` cookie, read by the
   root layout and changed by `ThemeSelector`. Show movement amounts with `Money`/`MovementIcon` and budget
   progress with `BudgetProgress`. `chat.tsx` holds presentational assistant pieces
   for F6 (no route or API calls yet).
