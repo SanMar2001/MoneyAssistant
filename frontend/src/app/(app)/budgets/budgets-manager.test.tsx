@@ -4,7 +4,7 @@ import {
   render,
   screen,
   waitFor,
-} from "@testing-library/react";
+} from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Budget, Category } from "@/lib/api/types";
@@ -63,10 +63,10 @@ describe("BudgetsManager", () => {
 
   it("shows backend-derived budget progress and an empty state", () => {
     renderManager();
-    expect(screen.getByText("Food · 2026-12")).toBeInTheDocument();
-    expect(screen.getByText("Budget: 100.00 COP")).toBeInTheDocument();
-    expect(screen.getByText("Spent: 25.50 COP")).toBeInTheDocument();
-    expect(screen.getByText("Remaining: 74.50 COP")).toBeInTheDocument();
+    expect(screen.getByText("Food · December 2026")).toBeInTheDocument();
+    expect(screen.getByText("Budget: 100,00 COP")).toBeInTheDocument();
+    expect(screen.getByText("Spent: 25,50 COP")).toBeInTheDocument();
+    expect(screen.getByText("Remaining: 74,50 COP")).toBeInTheDocument();
     cleanup();
 
     renderManager({ budgets: [] });
@@ -109,7 +109,7 @@ describe("BudgetsManager", () => {
       ["", "Enter an amount."],
       ["-1", "Enter an amount greater than 0."],
       ["0", "Enter an amount greater than 0."],
-      ["1.2.3", "Use digits with up to 2 decimals, for example 100.00."],
+      ["1.2.3", "Use digits with up to 2 decimals, for example 12.50."],
     ] as const) {
       fireEvent.change(screen.getByLabelText("Amount"), {
         target: { value },
@@ -198,7 +198,7 @@ describe("BudgetsManager", () => {
     renderManager();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit budget for Food in 2026-12" }),
+      screen.getByRole("button", { name: "Edit budget for Food in December 2026" }),
     );
     expect(screen.getByRole("heading", { name: "Edit budget" })).toBeInTheDocument();
     expect(screen.getByLabelText("Amount")).toHaveValue("100.00");
@@ -209,7 +209,7 @@ describe("BudgetsManager", () => {
     expect(screen.getByLabelText("Amount")).toHaveValue("");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit budget for Food in 2026-12" }),
+      screen.getByRole("button", { name: "Edit budget for Food in December 2026" }),
     );
     fireEvent.change(screen.getByLabelText("Amount"), {
       target: { value: " 120.00 " },
@@ -241,18 +241,18 @@ describe("BudgetsManager", () => {
     renderManager();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Delete budget for Food in 2026-12" }),
+      screen.getByRole("button", { name: "Delete budget for Food in December 2026" }),
     );
     expect(
       screen.getByText(
-        "Delete the budget for Food in 2026-12? Recorded movements will not be changed.",
+        "Delete the budget for Food in December 2026? Recorded movements will not be changed.",
       ),
     ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Keep budget" }));
     expect(
-      screen.queryByText(/Delete the budget for Food in 2026-12\?/),
+      screen.queryByText(/Delete the budget for Food in December 2026\?/),
     ).not.toBeInTheDocument();
   });
 
@@ -264,7 +264,7 @@ describe("BudgetsManager", () => {
     renderManager();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Delete budget for Food in 2026-12" }),
+      screen.getByRole("button", { name: "Delete budget for Food in December 2026" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
     await waitFor(() => expect(navigation.refresh).toHaveBeenCalledOnce());
@@ -281,7 +281,7 @@ describe("BudgetsManager", () => {
     );
     renderManager();
     fireEvent.click(
-      screen.getByRole("button", { name: "Delete budget for Food in 2026-12" }),
+      screen.getByRole("button", { name: "Delete budget for Food in December 2026" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(

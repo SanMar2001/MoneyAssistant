@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 describe("states", () => {
   it("announces loading progress", () => {
-    render(<LoadingState />);
+    render(<LoadingState title="Loading…" />);
 
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-busy", "true");

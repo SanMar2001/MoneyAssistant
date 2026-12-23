@@ -9,7 +9,8 @@ libraries, or state/data-fetching libraries.
 
 - Next.js (App Router) + React + TypeScript.
 - npm with a committed `package-lock.json` (no pnpm/yarn/bun).
-- Tailwind CSS, default configuration only.
+- Tailwind CSS with the project tokens in `src/app/globals.css` (ADR-0012, proposed);
+  see [design-system.md](../docs/design-system.md).
 - ESLint via the Next.js default config.
 - Vitest + React Testing Library + jsdom for unit/component tests.
 - No component library, state library, or E2E framework yet; add one only when a
@@ -60,7 +61,8 @@ executing them.
   `src/lib/api/budget-route.ts` and `src/lib/api/recurring-route.ts` (shared
   route validation/error mapping), `src/lib/api/browser.ts` (same-origin `fetch`
   helper for Client Components, returning parsed success data),
-  `src/lib/auth/` (session cookie + `Origin` check),
+  `src/lib/auth/` (session cookie + `Origin` check), `src/lib/format.ts`
+  (COP display formatting: dot thousands and comma decimals),
   `src/app/api/session/` (login/logout Route Handlers),
   `src/app/api/accounts/` (`POST` plus `PATCH`/`DELETE` `[id]`),
   `src/app/api/categories/`, `src/app/api/movements/`,
@@ -79,8 +81,22 @@ executing them.
   `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
   per-screen button/field styles. `Page` owns the page `<main
   id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
-  `focus-visible` styles. No component library, token layer or theme toggle
-  (Tailwind defaults, media-based `dark:`).
+  `focus-visible` styles. No component library.
+- Design system ([guide](../docs/design-system.md), ADR-0012 proposed): style with
+  tokens (`text-muted`, `bg-panel`, `rows`, `link`…), never with `dark:` or raw
+  palette colors. Monochrome: color only for income, expense and errors; no
+  shadows, glows or gradients. The theme lives in the `ma_theme` cookie, read by the
+  root layout and changed by `ThemeSelector`. Show movement amounts with `Money`/`MovementIcon` and budget
+  progress with `BudgetProgress`. `chat.tsx` holds presentational assistant pieces
+  for F6 (no route or API calls yet).
+- Language ([ADR-0011 amendment](../docs/decisions/0011-frontend-information-architecture.md)):
+  Spanish (default) and English. Every visible or announced text lives in
+  `src/lib/i18n/es.ts` and `en.ts` with identical keys; never hardcode copy in a
+  component. Use `getMessages()`/`getLocale()` (`i18n/server.ts`) in Server Components
+  and `useMessages()`/`useLocale()` (`i18n/client.tsx`) in Client Components. Keep error
+  codes, not translated strings, in component state. The choice lives in the `ma_locale`
+  cookie, set by `LanguageSelector`. Show dates with `src/lib/dates.ts`. Do not
+  translate user data or the brand.
 - Mutating/bloated requests from Client Components go through same-origin Route
   Handlers; every state-changing handler validates `Origin` (ADR-0004).
 - `/categories` (F3) keeps forms inline: local name validation (trim, 1–100)
@@ -113,6 +129,10 @@ executing them.
   over the owner-scoped list; do not add backend filter parameters without a
   backend change and tests. Distinguish an empty list from an empty filter
   result.
+- Display money only through `src/lib/format.ts` (`formatAmount`/`formatCop`):
+  Colombian COP style with dot thousands, comma decimals and two decimals
+  (`1.555.455,00`). API payloads, form inputs and validation keep exact
+  dot-decimal strings; never parse or round with `parseFloat`.
 - `/` (F5, ADR-0006) reads `GET /movements/summary` server-side for the selected
   month and previous month. Month navigation uses a `month=YYYY-MM` query
   parameter; keep COP amounts as decimal strings and use backend aggregates as
@@ -142,4 +162,5 @@ executing them.
 
 Add tests for important form validation, rendering states, and user flows.
 Test roles, labels and state announcements with RTL; do not assert Tailwind
-classes. Keep this file updated as the implementation grows.
+classes. Tests render in Spanish by default; import Testing Library from
+`@/test/english` to assert the English copy. Keep this file updated as the implementation grows.

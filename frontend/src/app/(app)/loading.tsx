@@ -1,12 +1,17 @@
+"use client";
+
 import { LoadingState } from "@/components/states";
+import { useMessages } from "@/lib/i18n/client";
 
 export default function Loading() {
+  const t = useMessages();
+
   return (
     <main
-      className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12"
+      className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:py-12"
       id="main-content"
     >
-      <LoadingState />
+      <LoadingState title={t.common.loading} />
     </main>
   );
 }

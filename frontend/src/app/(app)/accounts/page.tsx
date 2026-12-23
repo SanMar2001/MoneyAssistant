@@ -9,35 +9,37 @@ import {
 } from "@/lib/api/client";
 import type { Account, AccountBalanceHistory } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
+import type { Messages } from "@/lib/i18n";
+import { getMessages } from "@/lib/i18n/server";
 
 import { AccountsManager } from "./accounts-manager";
 
 type AccountsQuery = { account?: string | string[] };
 
-function loadErrorMessage(error: ApiError): string {
+function loadErrorMessage(error: ApiError, t: Messages): string {
   if (error.kind === "timeout") {
-    return "The server took too long to respond. Try again.";
+    return t.common.loadTimeout;
   }
   if (error.kind === "network") {
-    return "Could not reach the backend. Check that it is running and try again.";
+    return t.common.loadNetwork;
   }
-  return "Could not load your accounts. Try again later.";
+  return t.accounts.loadFailed;
 }
 
-function historyErrorMessage(error: ApiError): string {
+function historyErrorMessage(error: ApiError, t: Messages): string {
   if (error.kind === "forbidden") {
-    return "You do not have permission to view this balance history (403).";
+    return t.accounts.historyForbidden;
   }
   if (error.kind === "timeout") {
-    return "The server took too long to respond. Try again.";
+    return t.common.loadTimeout;
   }
   if (error.kind === "network") {
-    return "Could not reach the backend. Check that it is running and try again.";
+    return t.common.loadNetwork;
   }
   if (error.status === 404) {
-    return "That account no longer exists. Reload the page.";
+    return t.accounts.errors.not_found;
   }
-  return "Could not load the balance history. Try again later.";
+  return t.accounts.historyFailed;
 }
 
 export default async function AccountsPage({
@@ -49,6 +51,7 @@ export default async function AccountsPage({
   if (!token) {
     redirect("/login");
   }
+  const t = await getMessages();
 
   let accounts: Account[];
   try {
@@ -60,19 +63,19 @@ export default async function AccountsPage({
       }
       if (error.kind === "forbidden") {
         return (
-          <Page title="Accounts">
+          <Page title={t.accounts.title}>
             <ErrorState
-              description="You do not have permission to view accounts (403)."
-              title="Access denied"
+              description={t.accounts.forbidden}
+              title={t.common.accessDenied}
             />
           </Page>
         );
       }
       return (
-        <Page title="Accounts">
+        <Page title={t.accounts.title}>
           <ErrorState
-            description={loadErrorMessage(error)}
-            title="Could not load your accounts"
+            description={loadErrorMessage(error, t)}
+            title={t.accounts.loadFailedTitle}
           />
         </Page>
       );
@@ -100,7 +103,7 @@ export default async function AccountsPage({
         if (error.kind === "unauthorized") {
           redirect("/api/session/expired");
         }
-        historyError = historyErrorMessage(error);
+        historyError = historyErrorMessage(error, t);
       } else {
         throw error;
       }
@@ -109,8 +112,8 @@ export default async function AccountsPage({
 
   return (
     <Page
-      description="Track your balances, opening balances, and monthly history. Only you can see and change your accounts."
-      title="Accounts"
+      description={t.accounts.description}
+      title={t.accounts.title}
     >
       <AccountsManager
         accounts={accounts}

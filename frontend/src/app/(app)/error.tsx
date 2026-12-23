@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Button } from "@/components/button";
 import { Page } from "@/components/page";
 import { ErrorState } from "@/components/states";
+import { useMessages } from "@/lib/i18n/client";
 
 export default function AppError({
   error,
@@ -13,18 +14,20 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useMessages().error;
+
   useEffect(() => {
     console.error(error);
   }, [error]);
 
   return (
-    <Page title="Something went wrong">
+    <Page title={t.title}>
       <ErrorState
-        description="An unexpected error occurred. Try again or reload the page."
-        title="Could not load this page"
+        description={t.description}
+        title={t.alertTitle}
       />
       <div>
-        <Button onClick={reset}>Try again</Button>
+        <Button onClick={reset}>{t.retry}</Button>
       </div>
     </Page>
   );

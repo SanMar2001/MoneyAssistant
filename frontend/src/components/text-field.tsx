@@ -21,7 +21,7 @@ export function TextField({
       .join(" ") || undefined;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label className="font-medium" htmlFor={id}>
         {label}
       </label>
@@ -29,17 +29,17 @@ export function TextField({
         {...props}
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
-        className={`rounded border border-zinc-300 bg-white px-3 py-2 text-zinc-900 focus-visible:border-zinc-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus-visible:outline-zinc-100${className ? ` ${className}` : ""}`}
+        className={`field${className ? ` ${className}` : ""}`}
         id={id}
       />
       {hint ? (
-        <p className="text-sm text-zinc-500" id={`${id}-hint`}>
+        <p className="text-sm text-muted" id={`${id}-hint`}>
           {hint}
         </p>
       ) : null}
       {error ? (
         <p
-          className="text-sm text-red-600 dark:text-red-400"
+          className="text-sm font-medium text-danger"
           id={`${id}-error`}
           role="alert"
         >

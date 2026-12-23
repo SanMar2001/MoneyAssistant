@@ -4,7 +4,7 @@ import {
   render,
   screen,
   waitFor,
-} from "@testing-library/react";
+} from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, AccountBalanceHistory } from "@/lib/api/types";
@@ -430,10 +430,10 @@ describe("AccountsManager", () => {
   it("shows monthly history from the backend and switches accounts", () => {
     renderManager();
 
-    expect(screen.getByText("2026-11")).toBeInTheDocument();
-    expect(screen.getAllByText("-25.56 COP").length).toBeGreaterThan(0);
-    expect(screen.getByText("2026-12")).toBeInTheDocument();
-    expect(screen.getAllByText("74.44 COP").length).toBeGreaterThan(0);
+    expect(screen.getByText("November 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("−25,56 COP").length).toBeGreaterThan(0);
+    expect(screen.getByText("December 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("74,44 COP").length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText("Balance history account"), {
       target: { value: cash.id },

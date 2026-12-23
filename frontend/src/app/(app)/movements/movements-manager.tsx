@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/button";
+import { Money, MovementIcon } from "@/components/money";
 import { SelectField } from "@/components/select-field";
 import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
@@ -16,23 +17,18 @@ import type {
   MovementInput,
   MovementType,
 } from "@/lib/api/types";
+import { formatDate } from "@/lib/dates";
+import { formatAmount } from "@/lib/format";
+import { errorText, type Messages } from "@/lib/i18n";
+import { useLocale, useMessages } from "@/lib/i18n/client";
 
 const MAX_DESCRIPTION_LENGTH = 255;
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 const ZERO = /^0+(\.0{1,2})?$/;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  invalid_movement:
-    "The server rejected the movement. Check the amount, date, and category.",
-  network: "Could not reach the server. Check your connection and try again.",
-  forbidden: "You do not have permission to change movements (403).",
-  forbidden_origin:
-    "This request was blocked for security reasons. Reload the page and try again.",
-  not_found: "That movement no longer exists. Reload the page.",
-  duplicate_account: "An account with that name already exists.",
-  upstream_timeout: "The server took too long to respond. Try again.",
-  upstream_unavailable: "The server is unavailable. Try again shortly.",
-};
+type ErrorKey =
+  | keyof Messages["common"]["errors"]
+  | keyof Messages["movements"]["errors"];
 
 type FormErrors = Partial<
   Record<
@@ -43,29 +39,30 @@ type FormErrors = Partial<
     | "amount"
     | "date"
     | "description",
-    string
+    ErrorKey
   >
 >;
 
-function messageFor(result: Extract<ApiResult, { ok: false }>): string {
-  return ERROR_MESSAGES[result.code] ?? "Could not save the movement. Try again.";
+// Error code from the Route Handler; the text is chosen when rendering.
+function codeFor(result: Extract<ApiResult, { ok: false }>): string {
+  return result.code || "fallback";
 }
 
-function amountError(value: string): string | null {
+function amountError(value: string): ErrorKey | null {
   const trimmed = value.trim();
   if (!trimmed) {
-    return "Enter an amount.";
+    return "amountRequired";
   }
   if (trimmed.startsWith("-")) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   if (!AMOUNT.test(trimmed)) {
     return /^\d{1,12}\.\d{3,}$/.test(trimmed)
-      ? "Use at most 2 decimal places."
-      : "Use digits with up to 2 decimals, for example 12.50.";
+      ? "tooManyDecimals"
+      : "amountFormat";
   }
   if (ZERO.test(trimmed)) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   return null;
 }
@@ -81,23 +78,23 @@ function validateForm(
 ): FormErrors {
   const errors: FormErrors = {};
   if (type !== "income" && type !== "expense" && type !== "transfer") {
-    errors.type = "Choose a type.";
+    errors.type = "typeRequired";
   }
   if (type === "transfer") {
     if (!accountId) {
-      errors.account = "Choose a source account.";
+      errors.account = "sourceRequired";
     }
     if (!transferAccountId) {
-      errors.transferAccount = "Choose a destination account.";
+      errors.transferAccount = "destinationRequired";
     } else if (transferAccountId === accountId) {
-      errors.transferAccount = "Choose two different accounts.";
+      errors.transferAccount = "sameAccount";
     }
   } else {
     if (!categoryId) {
-      errors.category = "Choose a category.";
+      errors.category = "categoryRequired";
     }
     if (!accountId) {
-      errors.account = "Choose an account.";
+      errors.account = "accountRequired";
     }
   }
   const amountMessage = amountError(amount);
@@ -105,12 +102,12 @@ function validateForm(
     errors.amount = amountMessage;
   }
   if (!date) {
-    errors.date = "Choose a date.";
+    errors.date = "dateRequired";
   } else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    errors.date = "Use a date in YYYY-MM-DD format.";
+    errors.date = "dateFormat";
   }
   if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
-    errors.description = `Use at most ${MAX_DESCRIPTION_LENGTH} characters.`;
+    errors.description = "descriptionTooLong";
   }
   return errors;
 }
@@ -129,6 +126,9 @@ export function MovementsManager({
   movements,
 }: MovementsManagerProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const { common, movements: t } = useMessages();
+  const errors = { ...common.errors, ...t.errors };
   const firstCategoryId = categories[0]?.id ?? "";
   const firstAccountId = accounts[0]?.id ?? "";
   const firstTransferAccountId =
@@ -291,7 +291,7 @@ export function MovementsManager({
       return;
     }
     if (!result.ok) {
-      setFormError(messageFor(result));
+      setFormError(codeFor(result));
       return;
     }
     resetForm();
@@ -313,7 +313,7 @@ export function MovementsManager({
       return;
     }
     if (!result.ok) {
-      setDeleteError(messageFor(result));
+      setDeleteError(codeFor(result));
       return;
     }
     setConfirmingId(null);
@@ -328,17 +328,17 @@ export function MovementsManager({
       <EmptyState
         description={
           <>
-            You need at least one category before recording movements.{" "}
+            {t.needCategory}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/categories"
             >
-              Create a category
+              {common.createCategory}
             </Link>
             .
           </>
         }
-        title="No categories yet"
+        title={common.noCategoriesTitle}
       />
     );
   }
@@ -348,17 +348,17 @@ export function MovementsManager({
       <EmptyState
         description={
           <>
-            You need at least one account before recording movements.{" "}
+            {t.needAccount}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/accounts"
             >
-              Manage accounts
+              {common.manageAccounts}
             </Link>
             .
           </>
         }
-        title="No accounts yet"
+        title={common.noAccountsTitle}
       />
     );
   }
@@ -393,16 +393,16 @@ export function MovementsManager({
   const editingTransfer = editingId !== null && type === "transfer";
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-14">
       <section
         aria-labelledby="movement-form-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="movement-form-heading">
-          {editingId ? "Edit movement" : "New movement"}
+        <h2 className="heading" id="movement-form-heading">
+          {editingId ? t.editHeading : t.newHeading}
         </h2>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           key={editingId ?? "new"}
           noValidate
           onSubmit={handleSubmit}
@@ -411,14 +411,14 @@ export function MovementsManager({
             <SelectField
               autoFocus={editingId !== null}
               disabled={editingTransfer}
-              error={fieldErrors.type}
+              error={fieldErrors.type && errors[fieldErrors.type]}
               hint={
                 editingTransfer
-                  ? "Transfer type cannot be changed."
+                  ? t.transferTypeLocked
                   : undefined
               }
               id="movement-type"
-              label="Type"
+              label={common.type}
               name="type"
               onChange={(event) =>
                 handleTypeChange(event.target.value as MovementType)
@@ -426,58 +426,58 @@ export function MovementsManager({
               value={type}
             >
               {editingTransfer ? (
-                <option value="transfer">Transfer</option>
+                <option value="transfer">{common.types.transfer}</option>
               ) : editingId ? (
                 <>
-                  <option value="income">Income</option>
-                  <option value="expense">Expense</option>
+                  <option value="income">{common.types.income}</option>
+                  <option value="expense">{common.types.expense}</option>
                 </>
               ) : (
                 <>
-                  <option value="income">Income</option>
-                  <option value="expense">Expense</option>
-                  <option value="transfer">Transfer</option>
+                  <option value="income">{common.types.income}</option>
+                  <option value="expense">{common.types.expense}</option>
+                  <option value="transfer">{common.types.transfer}</option>
                 </>
               )}
             </SelectField>
             <SelectField
-              error={fieldErrors.account}
+              error={fieldErrors.account && errors[fieldErrors.account]}
               id="movement-account"
-              label={isTransfer ? "From account" : "Account"}
+              label={isTransfer ? t.fromAccount : common.account}
               name="account_id"
               onChange={(event) => setAccountId(event.target.value)}
               value={accountId}
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}{account.is_default ? " (default)" : ""}
+                  {account.name}{account.is_default ? common.defaultSuffix : ""}
                 </option>
               ))}
             </SelectField>
             {isTransfer ? (
               <SelectField
-                error={fieldErrors.transferAccount}
+                error={fieldErrors.transferAccount && errors[fieldErrors.transferAccount]}
                 id="movement-transfer-account"
-                label="To account"
+                label={t.toAccount}
                 name="transfer_account_id"
                 onChange={(event) =>
                   setTransferAccountId(event.target.value)
                 }
                 value={transferAccountId}
               >
-                <option value="">Choose an account</option>
+                <option value="">{t.chooseAccount}</option>
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name}
-                    {account.is_default ? " (default)" : ""}
+                    {account.is_default ? common.defaultSuffix : ""}
                   </option>
                 ))}
               </SelectField>
             ) : (
               <SelectField
-                error={fieldErrors.category}
+                error={fieldErrors.category && errors[fieldErrors.category]}
                 id="movement-category"
-                label="Category"
+                label={common.category}
                 name="category_id"
                 onChange={(event) => setCategoryId(event.target.value)}
                 value={categoryId}
@@ -490,19 +490,19 @@ export function MovementsManager({
               </SelectField>
             )}
             <TextField
-              error={fieldErrors.amount}
-              hint="Exact decimal, up to 2 places. Currency: COP."
+              error={fieldErrors.amount && errors[fieldErrors.amount]}
+              hint={common.amountHint}
               id="movement-amount"
               inputMode="decimal"
-              label="Amount"
+              label={common.amount}
               name="amount"
               onChange={(event) => setAmount(event.target.value)}
               value={amount}
             />
             <TextField
-              error={fieldErrors.date}
+              error={fieldErrors.date && errors[fieldErrors.date]}
               id="movement-date"
-              label="Date"
+              label={t.date}
               name="occurred_at"
               onChange={(event) => setDate(event.target.value)}
               type="date"
@@ -510,72 +510,72 @@ export function MovementsManager({
             />
           </div>
           <TextField
-            error={fieldErrors.description}
+            error={fieldErrors.description && errors[fieldErrors.description]}
             id="movement-description"
-            label="Description (optional)"
+            label={common.descriptionOptional}
             maxLength={MAX_DESCRIPTION_LENGTH}
             name="description"
             onChange={(event) => setDescription(event.target.value)}
             value={description}
           />
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Accounts are managed separately.{" "}
+          <p className="text-sm text-muted">
+            {t.accountsNote}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/accounts"
             >
-              Manage accounts
+              {common.manageAccounts}
             </Link>
             .
           </p>
           {formError ? (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              {formError}
+            <p className="text-sm font-medium text-danger" role="alert">
+              {errorText(errors, formError)}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button disabled={saving} type="submit">
               {saving
-                ? "Saving…"
+                ? common.saving
                 : editingId
-                  ? "Save changes"
-                  : "Add movement"}
+                  ? common.saveChanges
+                  : t.add}
             </Button>
             {editingId ? (
               <Button onClick={resetForm} variant="secondary">
-                Cancel
+                {common.cancel}
               </Button>
             ) : null}
           </div>
         </form>
       </section>
 
-      <section aria-labelledby="movement-filters-heading" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold" id="movement-filters-heading">
-          Filters
+      <section aria-labelledby="movement-filters-heading" className="flex flex-col gap-4">
+        <h2 className="heading" id="movement-filters-heading">
+          {t.filters}
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField
             id="filter-from"
-            label="From date"
+            label={t.fromDate}
             onChange={(event) => setFilterFrom(event.target.value)}
             type="date"
             value={filterFrom}
           />
           <TextField
             id="filter-to"
-            label="To date"
+            label={t.toDate}
             onChange={(event) => setFilterTo(event.target.value)}
             type="date"
             value={filterTo}
           />
           <SelectField
             id="filter-category"
-            label="Filter by category"
+            label={t.filterCategory}
             onChange={(event) => setFilterCategory(event.target.value)}
             value={filterCategory}
           >
-            <option value="">All categories</option>
+            <option value="">{t.allCategories}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -584,128 +584,136 @@ export function MovementsManager({
           </SelectField>
           <SelectField
             id="filter-type"
-            label="Filter by type"
+            label={t.filterType}
             onChange={(event) => setFilterType(event.target.value)}
             value={filterType}
           >
-            <option value="">All types</option>
-            <option value="income">Income</option>
-            <option value="expense">Expense</option>
-            <option value="transfer">Transfer</option>
+            <option value="">{t.allTypes}</option>
+            <option value="income">{common.types.income}</option>
+            <option value="expense">{common.types.expense}</option>
+            <option value="transfer">{common.types.transfer}</option>
           </SelectField>
         </div>
       </section>
 
       <section
         aria-labelledby="movement-list-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="movement-list-heading">
-          Your movements
+        <h2 className="heading" id="movement-list-heading">
+          {t.listHeading}
         </h2>
         {movements.length === 0 ? (
           <EmptyState
-            description="Record your first income or expense with the form above."
-            title="No movements yet"
+            description={t.emptyDescription}
+            title={t.emptyTitle}
           />
         ) : visibleMovements.length === 0 ? (
           <>
             <EmptyState
-              description="Try a different date range, category, or type."
-              title="No movements match these filters"
+              description={t.noMatchDescription}
+              title={t.noMatchTitle}
             />
             <div>
               <Button onClick={clearFilters} variant="secondary">
-                Clear filters
+                {t.clearFilters}
               </Button>
             </div>
           </>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {visibleMovements.map((movement) => {
               const isMovementTransfer = movement.type === "transfer";
-              const typeLabel =
-                movement.type === "income"
-                  ? "Income"
-                  : movement.type === "expense"
-                    ? "Expense"
-                    : "Transfer";
+              const typeLabel = common.types[movement.type];
+              const amountLabel = formatAmount(movement.amount);
+              const dateLabel = formatDate(movement.occurred_at, locale);
               const sourceName =
-                accountNames.get(movement.account_id) ?? "Unknown account";
+                accountNames.get(movement.account_id) ?? common.unknownAccount;
               const destinationName = movement.transfer_account_id
                 ? accountNames.get(movement.transfer_account_id) ??
-                  "Unknown account"
-                : "Unknown account";
+                  common.unknownAccount
+                : common.unknownAccount;
               const categoryName = movement.category_id
-                ? categoryNames.get(movement.category_id) ?? "Unknown category"
-                : "Unknown category";
+                ? categoryNames.get(movement.category_id) ?? common.unknownCategory
+                : common.unknownCategory;
               const rowLabel = isMovementTransfer
-                ? `${sourceName} to ${destinationName} ${movement.amount} on ${movement.occurred_at}`
-                : `${categoryName} ${movement.amount} on ${movement.occurred_at}`;
+                ? t.transferLabel(sourceName, destinationName, amountLabel, dateLabel)
+                : t.movementLabel(categoryName, amountLabel, dateLabel);
               const heading = isMovementTransfer
                 ? `${typeLabel} · ${sourceName} → ${destinationName}`
                 : `${typeLabel} · ${categoryName}`;
               const confirming = confirmingId === movement.id;
               return (
                 <li
-                  className="rounded border border-zinc-200 p-3 dark:border-zinc-800"
+                  className="py-4"
                   key={movement.id}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex flex-col gap-1">
-                      <p className="font-medium">{heading}</p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {isMovementTransfer
-                          ? movement.occurred_at
-                          : `${sourceName} · ${movement.occurred_at}`}
-                        {movement.description
-                          ? ` · ${movement.description}`
-                          : ""}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <MovementIcon type={movement.type} />
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <p className="font-medium">{heading}</p>
+                        <p className="text-sm text-muted">
+                          {isMovementTransfer
+                            ? dateLabel
+                            : `${sourceName} · ${dateLabel}`}
+                          {movement.description
+                            ? ` · ${movement.description}`
+                            : ""}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium tabular-nums">
-                        {movement.amount} {movement.currency}
-                      </span>
+                    <div className="-mt-2 -mr-3 ml-auto flex flex-wrap items-center justify-end">
+                      <Money type={movement.type}>
+                        {amountLabel} {movement.currency}
+                      </Money>
                       <Button
-                        aria-label={`Edit ${rowLabel}`}
+                        aria-label={common.editItem(rowLabel)}
                         onClick={() => startEdit(movement)}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Edit
+                        {common.edit}
                       </Button>
                       <Button
-                        aria-label={`Delete ${rowLabel}`}
+                        aria-label={common.deleteItem(rowLabel)}
                         onClick={() => {
                           setConfirmingId(movement.id);
                           setDeleteError(null);
                         }}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Delete
+                        {common.delete}
                       </Button>
                     </div>
                   </div>
 
                   {confirming ? (
-                    <div className="mt-3 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                    <div className="mt-3 flex flex-col gap-3 bg-panel p-4">
                       <p>
                         {isMovementTransfer
-                          ? `Delete this transfer of ${movement.amount} ${movement.currency} from ${sourceName} to ${destinationName}? It will be removed from your movements.`
-                          : `Delete this movement of ${movement.amount} ${movement.currency} in ${categoryName}? It will be removed from your movements.`}
+                          ? t.confirmDeleteTransfer(
+                              `${amountLabel} ${movement.currency}`,
+                              sourceName,
+                              destinationName,
+                            )
+                          : t.confirmDeleteMovement(
+                              `${amountLabel} ${movement.currency}`,
+                              categoryName,
+                            )}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           disabled={deleting}
                           onClick={() => handleDelete(movement.id)}
+                          variant="danger"
                         >
-                          {deleting ? "Deleting…" : "Yes, delete"}
+                          {deleting ? common.deleting : common.confirmDelete}
                         </Button>
                         <Button
                           onClick={() => setConfirmingId(null)}
                           variant="secondary"
                         >
-                          Keep movement
+                          {t.keep}
                         </Button>
                       </div>
                     </div>
@@ -713,10 +721,10 @@ export function MovementsManager({
 
                   {deleteError && confirming ? (
                     <p
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
+                      className="mt-2 text-sm font-medium text-danger"
                       role="alert"
                     >
-                      {deleteError}
+                      {errorText(errors, deleteError)}
                     </p>
                   ) : null}
                 </li>
@@ -727,7 +735,7 @@ export function MovementsManager({
         {filtersActive && visibleMovements.length > 0 ? (
           <div>
             <Button onClick={clearFilters} variant="secondary">
-              Clear filters
+              {t.clearFilters}
             </Button>
           </div>
         ) : null}

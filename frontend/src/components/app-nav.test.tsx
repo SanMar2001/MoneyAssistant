@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@/test/english";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppNav } from "./app-nav";
@@ -18,7 +18,7 @@ describe("AppNav", () => {
 
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -28,7 +28,7 @@ describe("AppNav", () => {
     navigation.pathname = "/login";
     render(<AppNav />);
 
-    expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
       "aria-current",
     );
     expect(
@@ -60,7 +60,7 @@ describe("AppNav", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
       "aria-current",
     );
   });
@@ -73,7 +73,7 @@ describe("AppNav", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Profile" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute(
       "aria-current",
     );
   });

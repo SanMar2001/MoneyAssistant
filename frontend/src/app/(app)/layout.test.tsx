@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@/test/english";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppLayout from "./layout";
@@ -11,11 +11,11 @@ vi.mock("next/navigation", () => ({
 afterEach(cleanup);
 
 describe("AppLayout", () => {
-  it("provides a banner, navigation, skip link and main content target", () => {
+  it("provides a banner, navigation, skip link and main content target", async () => {
     render(
-      <AppLayout>
-        <main id="main-content">Page body</main>
-      </AppLayout>,
+      await AppLayout({
+        children: <main id="main-content">Page body</main>,
+      }),
     );
 
     expect(screen.getByRole("banner")).toBeInTheDocument();

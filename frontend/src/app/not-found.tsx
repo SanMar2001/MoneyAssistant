@@ -2,21 +2,24 @@ import Link from "next/link";
 
 import { Page } from "@/components/page";
 import { EmptyState } from "@/components/states";
+import { getMessages } from "@/lib/i18n/server";
 
-export default function NotFound() {
+export default async function NotFound() {
+  const t = (await getMessages()).notFound;
+
   return (
-    <Page title="Page not found">
+    <Page title={t.title}>
       <EmptyState
         description={
           <>
-            That page does not exist.{" "}
-            <Link className="underline underline-offset-2" href="/">
-              Go to the dashboard
+            {t.description}{" "}
+            <Link className="link" href="/">
+              {t.link}
             </Link>
             .
           </>
         }
-        title="Page not found"
+        title={t.title}
       />
     </Page>
   );

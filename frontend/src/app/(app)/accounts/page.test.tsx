@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -100,18 +100,18 @@ describe("AccountsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Efectivo")).toBeInTheDocument();
     expect(screen.getByText("Default account")).toBeInTheDocument();
-    expect(screen.getByText("Opening balance: 0.00 COP")).toBeInTheDocument();
-    expect(screen.getByText("Current balance: 987.50 COP")).toBeInTheDocument();
-    expect(screen.getByText("Opening balance: -25.56 COP")).toBeInTheDocument();
-    expect(screen.getByText("Current balance: 74.44 COP")).toBeInTheDocument();
+    expect(screen.getByText("Opening balance: 0,00 COP")).toBeInTheDocument();
+    expect(screen.getByText("Current balance: 987,50 COP")).toBeInTheDocument();
+    expect(screen.getByText("Opening balance: −25,56 COP")).toBeInTheDocument();
+    expect(screen.getByText("Current balance: 74,44 COP")).toBeInTheDocument();
 
     expect(mocks.listAccounts).toHaveBeenCalledWith("token-123");
     expect(mocks.getAccountBalanceHistory).toHaveBeenCalledWith(
       "token-123",
       cash.id,
     );
-    expect(screen.getByText("2026-12")).toBeInTheDocument();
-    expect(screen.getAllByText("987.50 COP").length).toBeGreaterThan(0);
+    expect(screen.getByText("December 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("987,50 COP").length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -122,8 +122,8 @@ describe("AccountsPage", () => {
       "token-123",
       bank.id,
     );
-    expect(screen.getByText("2026-12")).toBeInTheDocument();
-    expect(screen.getAllByText("74.44 COP").length).toBeGreaterThan(0);
+    expect(screen.getByText("December 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("74,44 COP").length).toBeGreaterThan(0);
     cleanup();
 
     mocks.getAccountBalanceHistory.mockClear();

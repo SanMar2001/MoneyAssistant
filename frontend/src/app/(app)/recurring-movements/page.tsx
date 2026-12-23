@@ -10,17 +10,19 @@ import {
 } from "@/lib/api/client";
 import type { Account, Category, RecurringMovement } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
+import type { Messages } from "@/lib/i18n";
+import { getMessages } from "@/lib/i18n/server";
 
 import { RecurringMovementsManager } from "./recurring-movements-manager";
 
-function loadErrorMessage(error: ApiError): string {
+function loadErrorMessage(error: ApiError, t: Messages): string {
   if (error.kind === "timeout") {
-    return "The server took too long to respond. Try again.";
+    return t.common.loadTimeout;
   }
   if (error.kind === "network") {
-    return "Could not reach the backend. Check that it is running and try again.";
+    return t.common.loadNetwork;
   }
-  return "Could not load your recurring movements. Try again later.";
+  return t.recurring.loadFailed;
 }
 
 function localDateString(date = new Date()): string {
@@ -32,6 +34,7 @@ export default async function RecurringMovementsPage() {
   if (!token) {
     redirect("/login");
   }
+  const t = await getMessages();
 
   let recurringMovements: RecurringMovement[];
   let categories: Category[];
@@ -49,19 +52,19 @@ export default async function RecurringMovementsPage() {
       }
       if (error.kind === "forbidden") {
         return (
-          <Page title="Recurring movements">
+          <Page title={t.recurring.title}>
             <ErrorState
-              description="You do not have permission to view recurring movements (403)."
-              title="Access denied"
+              description={t.recurring.forbidden}
+              title={t.common.accessDenied}
             />
           </Page>
         );
       }
       return (
-        <Page title="Recurring movements">
+        <Page title={t.recurring.title}>
           <ErrorState
-            description={loadErrorMessage(error)}
-            title="Could not load your recurring movements"
+            description={loadErrorMessage(error, t)}
+            title={t.recurring.loadFailedTitle}
           />
         </Page>
       );
@@ -71,8 +74,8 @@ export default async function RecurringMovementsPage() {
 
   return (
     <Page
-      description="Define monthly income and expense templates and generate due occurrences up to today. Only you can see and change them."
-      title="Recurring movements"
+      description={t.recurring.description}
+      title={t.recurring.title}
     >
       <RecurringMovementsManager
         accounts={accounts}

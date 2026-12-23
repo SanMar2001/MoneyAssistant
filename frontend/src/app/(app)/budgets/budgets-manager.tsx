@@ -4,61 +4,59 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BudgetProgress } from "@/components/budget-progress";
 import { Button } from "@/components/button";
 import { SelectField } from "@/components/select-field";
 import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
 import { callApi, type ApiResult } from "@/lib/api/browser";
 import type { Budget, Category } from "@/lib/api/types";
+import { formatMonth } from "@/lib/dates";
+import { formatAmount } from "@/lib/format";
+import { errorText, type Messages } from "@/lib/i18n";
+import { useLocale, useMessages } from "@/lib/i18n/client";
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 const ZERO = /^0+(\.0{1,2})?$/;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  duplicate_budget: "A budget already exists for this category and month.",
-  invalid_budget: "Check the category, month, and amount.",
-  network: "Could not reach the server. Check your connection and try again.",
-  forbidden: "You do not have permission to change budgets (403).",
-  forbidden_origin:
-    "This request was blocked for security reasons. Reload the page and try again.",
-  not_found: "That budget no longer exists. Reload the page.",
-  upstream_timeout: "The server took too long to respond. Try again.",
-  upstream_unavailable: "The server is unavailable. Try again shortly.",
-};
+type ErrorKey =
+  | keyof Messages["common"]["errors"]
+  | keyof Messages["budgets"]["errors"];
 
-type FieldErrors = Partial<Record<"category" | "period" | "amount", string>>;
+type FieldErrors = Partial<Record<"category" | "period" | "amount", ErrorKey>>;
 
-function messageFor(result: Extract<ApiResult, { ok: false }>): string {
-  return ERROR_MESSAGES[result.code] ?? "Could not save the budget. Try again.";
+// Error code from the Route Handler; the text is chosen when rendering.
+function codeFor(result: Extract<ApiResult, { ok: false }>): string {
+  return result.code || "fallback";
 }
 
-function periodError(value: string): string | null {
+function periodError(value: string): ErrorKey | null {
   const trimmed = value.trim();
   if (!trimmed) {
-    return "Choose a month.";
+    return "monthRequired";
   }
   if (!PERIOD.test(trimmed) || trimmed.startsWith("0000")) {
-    return "Use a month in YYYY-MM format.";
+    return "monthFormat";
   }
   return null;
 }
 
-function amountError(value: string): string | null {
+function amountError(value: string): ErrorKey | null {
   const trimmed = value.trim();
   if (!trimmed) {
-    return "Enter an amount.";
+    return "amountRequired";
   }
   if (trimmed.startsWith("-")) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   if (!AMOUNT.test(trimmed)) {
     return /^\d{1,12}\.\d{3,}$/.test(trimmed)
-      ? "Use at most 2 decimal places."
-      : "Use digits with up to 2 decimals, for example 100.00.";
+      ? "tooManyDecimals"
+      : "amountFormat";
   }
   if (ZERO.test(trimmed)) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   return null;
 }
@@ -75,6 +73,9 @@ export function BudgetsManager({
   defaultPeriod,
 }: BudgetsManagerProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const { common, budgets: t } = useMessages();
+  const errors = { ...common.errors, ...t.errors };
   const firstCategoryId = categories[0]?.id ?? "";
   const categoryNames = new Map(
     categories.map((category) => [category.id, category.name]),
@@ -131,7 +132,7 @@ export function BudgetsManager({
     }
     const errors: FieldErrors = {};
     if (!categoryId) {
-      errors.category = "Choose a category.";
+      errors.category = "categoryRequired";
     }
     const periodMessage = periodError(period);
     if (periodMessage) {
@@ -165,7 +166,7 @@ export function BudgetsManager({
       return;
     }
     if (!result.ok) {
-      setFormError(messageFor(result));
+      setFormError(codeFor(result));
       return;
     }
     resetForm();
@@ -187,7 +188,7 @@ export function BudgetsManager({
       return;
     }
     if (!result.ok) {
-      setDeleteError(messageFor(result));
+      setDeleteError(codeFor(result));
       return;
     }
     setConfirmingId(null);
@@ -202,41 +203,41 @@ export function BudgetsManager({
       <EmptyState
         description={
           <>
-            You need at least one category before creating budgets.{" "}
+            {t.needCategory}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/categories"
             >
-              Create a category
+              {common.createCategory}
             </Link>
             .
           </>
         }
-        title="No categories yet"
+        title={common.noCategoriesTitle}
       />
     );
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-14">
       <section
         aria-labelledby="budget-form-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="budget-form-heading">
-          {editingId ? "Edit budget" : "New budget"}
+        <h2 className="heading" id="budget-form-heading">
+          {editingId ? t.editHeading : t.newHeading}
         </h2>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           key={editingId ?? "new"}
           noValidate
           onSubmit={handleSubmit}
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField
-              error={fieldErrors.category}
+              error={fieldErrors.category && errors[fieldErrors.category]}
               id="budget-category"
-              label="Category"
+              label={common.category}
               name="category_id"
               onChange={(event) => setCategoryId(event.target.value)}
               value={categoryId}
@@ -248,46 +249,45 @@ export function BudgetsManager({
               ))}
             </SelectField>
             <TextField
-              error={fieldErrors.period}
-              hint="Calendar month (YYYY-MM). Budgets do not carry over."
+              error={fieldErrors.period && errors[fieldErrors.period]}
+              hint={t.monthHint}
               id="budget-period"
-              label="Month"
+              label={t.month}
               name="period"
               onChange={(event) => setPeriod(event.target.value)}
               type="month"
               value={period}
             />
             <TextField
-              error={fieldErrors.amount}
-              hint="Exact decimal, up to 2 places. Currency: COP."
+              error={fieldErrors.amount && errors[fieldErrors.amount]}
+              hint={common.amountHint}
               id="budget-amount"
               inputMode="decimal"
-              label="Amount"
+              label={common.amount}
               name="amount"
               onChange={(event) => setAmount(event.target.value)}
               value={amount}
             />
           </div>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Spent and remaining amounts are derived from active expenses in that
-            category and month. Income and transfers do not count.
+          <p className="text-sm text-muted">
+            {t.derivedNote}
           </p>
           {formError ? (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              {formError}
+            <p className="text-sm font-medium text-danger" role="alert">
+              {errorText(errors, formError)}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button disabled={saving} type="submit">
               {saving
-                ? "Saving…"
+                ? common.saving
                 : editingId
-                  ? "Save changes"
-                  : "Add budget"}
+                  ? common.saveChanges
+                  : t.add}
             </Button>
             {editingId ? (
               <Button onClick={resetForm} variant="secondary">
-                Cancel
+                {common.cancel}
               </Button>
             ) : null}
           </div>
@@ -296,83 +296,89 @@ export function BudgetsManager({
 
       <section
         aria-labelledby="budget-list-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="budget-list-heading">
-          Your budgets
+        <h2 className="heading" id="budget-list-heading">
+          {t.listHeading}
         </h2>
         {budgets.length === 0 ? (
           <EmptyState
-            description="Create a monthly budget above to track spending for a category."
-            title="No budgets yet"
+            description={t.emptyDescription}
+            title={t.emptyTitle}
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {budgets.map((budget) => {
               const confirming = confirmingId === budget.id;
               const categoryName =
-                categoryNames.get(budget.category_id) ?? "Unknown category";
-              const budgetLabel = `${categoryName} in ${budget.period}`;
+                categoryNames.get(budget.category_id) ?? common.unknownCategory;
+              const month = formatMonth(budget.period, locale);
+              const budgetLabel = t.itemLabel(categoryName, month);
               return (
                 <li
-                  className="rounded border border-zinc-200 p-3 dark:border-zinc-800"
+                  className="py-4"
                   key={budget.id}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-col gap-1">
                       <p className="font-medium">
-                        {categoryName} · {budget.period}
+                        {categoryName} · {month}
                       </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        Budget: {budget.amount} {budget.currency}
+                      <p className="text-sm text-muted tabular-nums">
+                        {t.budget}: {formatAmount(budget.amount)} {budget.currency}
                       </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        Spent: {budget.spent} {budget.currency}
+                      <p className="text-sm text-muted tabular-nums">
+                        {t.spent}: {formatAmount(budget.spent)} {budget.currency}
                       </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        Remaining: {budget.remaining} {budget.currency}
+                      <p className="text-sm text-muted tabular-nums">
+                        {t.remaining}: {formatAmount(budget.remaining)} {budget.currency}
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="-mt-2 -mr-3 ml-auto flex flex-wrap">
                       <Button
-                        aria-label={`Edit budget for ${budgetLabel}`}
+                        aria-label={t.editLabel(budgetLabel)}
                         onClick={() => startEdit(budget)}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Edit
+                        {common.edit}
                       </Button>
                       <Button
-                        aria-label={`Delete budget for ${budgetLabel}`}
+                        aria-label={t.deleteLabel(budgetLabel)}
                         onClick={() => {
                           setConfirmingId(budget.id);
                           setDeleteError(null);
                           setEditingId(null);
                         }}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Delete
+                        {common.delete}
                       </Button>
                     </div>
                   </div>
 
+                  <div className="mt-3">
+                    <BudgetProgress
+                      amount={budget.amount}
+                      spent={budget.spent}
+                    />
+                  </div>
+
                   {confirming ? (
-                    <div className="mt-3 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                      <p>
-                        Delete the budget for {budgetLabel}? Recorded movements
-                        will not be changed.
-                      </p>
+                    <div className="mt-3 flex flex-col gap-3 bg-panel p-4">
+                      <p>{t.confirmDelete(budgetLabel)}</p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           disabled={deleting}
                           onClick={() => handleDelete(budget)}
+                          variant="danger"
                         >
-                          {deleting ? "Deleting…" : "Yes, delete"}
+                          {deleting ? common.deleting : common.confirmDelete}
                         </Button>
                         <Button
                           onClick={() => setConfirmingId(null)}
                           variant="secondary"
                         >
-                          Keep budget
+                          {t.keep}
                         </Button>
                       </div>
                     </div>
@@ -380,10 +386,10 @@ export function BudgetsManager({
 
                   {deleteError && confirming ? (
                     <p
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
+                      className="mt-2 text-sm font-medium text-danger"
                       role="alert"
                     >
-                      {deleteError}
+                      {errorText(errors, deleteError)}
                     </p>
                   ) : null}
                 </li>

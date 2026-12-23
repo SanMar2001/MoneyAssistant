@@ -5,33 +5,44 @@ import { useState } from "react";
 
 import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
+import type { Messages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n/client";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
-function errorMessage(status: number): string {
+type ErrorKey =
+  | keyof Messages["login"]["errors"]
+  | "network"
+  | "forbidden_origin"
+  | "upstream_timeout"
+  | "upstream_unavailable";
+
+function errorKey(status: number): ErrorKey {
   if (status === 401) {
-    return "Invalid email or password.";
+    return "credentials";
   }
   if (status === 403) {
-    return "This request was blocked for security reasons. Reload the page and try again.";
+    return "forbidden_origin";
   }
   if (status === 400) {
-    return "Enter a valid email and password.";
+    return "invalidRequest";
   }
   if (status === 504) {
-    return "The server took too long to respond. Try again.";
+    return "upstream_timeout";
   }
   if (status === 502) {
-    return "The server is unavailable. Try again shortly.";
+    return "upstream_unavailable";
   }
-  return "Could not sign in. Try again.";
+  return "fallback";
 }
 
 export function LoginForm() {
   const router = useRouter();
+  const t = useMessages();
+  const errors = { ...t.common.errors, ...t.login.errors };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorKey | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -42,11 +53,11 @@ export function LoginForm() {
 
     const trimmedEmail = email.trim();
     if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setError("Enter a valid email address.");
+      setError("emailInvalid");
       return;
     }
     if (!password) {
-      setError("Enter your password.");
+      setError("passwordRequired");
       return;
     }
 
@@ -62,9 +73,9 @@ export function LoginForm() {
         router.replace("/");
         return;
       }
-      setError(errorMessage(response.status));
+      setError(errorKey(response.status));
     } catch {
-      setError("Could not reach the server. Check your connection and try again.");
+      setError("network");
     } finally {
       setPending(false);
     }
@@ -75,7 +86,7 @@ export function LoginForm() {
       <TextField
         autoComplete="username"
         id="email"
-        label="Email"
+        label={t.login.email}
         name="email"
         onChange={(event) => setEmail(event.target.value)}
         type="email"
@@ -85,7 +96,7 @@ export function LoginForm() {
       <TextField
         autoComplete="current-password"
         id="password"
-        label="Password"
+        label={t.login.password}
         name="password"
         onChange={(event) => setPassword(event.target.value)}
         type="password"
@@ -93,13 +104,13 @@ export function LoginForm() {
       />
 
       {error ? (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-          {error}
+        <p className="text-sm font-medium text-danger" role="alert">
+          {errors[error]}
         </p>
       ) : null}
 
       <Button disabled={pending} type="submit">
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? t.login.submitting : t.login.submit}
       </Button>
     </form>
   );

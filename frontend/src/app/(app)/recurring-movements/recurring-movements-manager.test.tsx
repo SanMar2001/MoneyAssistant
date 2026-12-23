@@ -4,7 +4,7 @@ import {
   render,
   screen,
   waitFor,
-} from "@testing-library/react";
+} from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -86,9 +86,9 @@ describe("RecurringMovementsManager", () => {
   it("renders recurring templates and the empty state", () => {
     renderManager();
     expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.getByText("Bank · 50.00 COP")).toBeInTheDocument();
+    expect(screen.getByText("Bank · 50,00 COP")).toBeInTheDocument();
     expect(
-      screen.getByText("Monthly · Starts 2026-12-31 · No end date"),
+      screen.getByText("Monthly · Starts December 31, 2026 · No end date"),
     ).toBeInTheDocument();
     expect(screen.getByText("Rent")).toBeInTheDocument();
     cleanup();
@@ -100,7 +100,7 @@ describe("RecurringMovementsManager", () => {
     });
     expect(screen.getByText("Income · Food")).toBeInTheDocument();
     expect(
-      screen.getByText("Monthly · Starts 2026-12-31 · Ends 2027-03-31"),
+      screen.getByText("Monthly · Starts December 31, 2026 · Ends March 31, 2027"),
     ).toBeInTheDocument();
     cleanup();
 
@@ -271,7 +271,7 @@ describe("RecurringMovementsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Expense for Food starting 2026-12-31",
+        name: "Edit Expense for Food starting December 31, 2026",
       }),
     );
     expect(
@@ -291,7 +291,7 @@ describe("RecurringMovementsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Expense for Food starting 2026-12-31",
+        name: "Edit Expense for Food starting December 31, 2026",
       }),
     );
     fireEvent.change(screen.getByLabelText("Category"), {
@@ -358,7 +358,7 @@ describe("RecurringMovementsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Deactivate Expense for Food starting 2026-12-31",
+        name: "Deactivate Expense for Food starting December 31, 2026",
       }),
     );
     expect(
@@ -381,7 +381,7 @@ describe("RecurringMovementsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Deactivate Expense for Food starting 2026-12-31",
+        name: "Deactivate Expense for Food starting December 31, 2026",
       }),
     );
     fireEvent.click(
@@ -402,7 +402,7 @@ describe("RecurringMovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Deactivate Expense for Food starting 2026-12-31",
+        name: "Deactivate Expense for Food starting December 31, 2026",
       }),
     );
     fireEvent.click(

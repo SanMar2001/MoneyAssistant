@@ -5,17 +5,19 @@ import { ErrorState } from "@/components/states";
 import { ApiError, listBudgets, listCategories } from "@/lib/api/client";
 import type { Budget, Category } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
+import type { Messages } from "@/lib/i18n";
+import { getMessages } from "@/lib/i18n/server";
 
 import { BudgetsManager } from "./budgets-manager";
 
-function loadErrorMessage(error: ApiError): string {
+function loadErrorMessage(error: ApiError, t: Messages): string {
   if (error.kind === "timeout") {
-    return "The server took too long to respond. Try again.";
+    return t.common.loadTimeout;
   }
   if (error.kind === "network") {
-    return "Could not reach the backend. Check that it is running and try again.";
+    return t.common.loadNetwork;
   }
-  return "Could not load your budgets. Try again later.";
+  return t.budgets.loadFailed;
 }
 
 function currentMonth(): string {
@@ -28,6 +30,7 @@ export default async function BudgetsPage() {
   if (!token) {
     redirect("/login");
   }
+  const t = await getMessages();
 
   let budgets: Budget[];
   let categories: Category[];
@@ -43,19 +46,19 @@ export default async function BudgetsPage() {
       }
       if (error.kind === "forbidden") {
         return (
-          <Page title="Budgets">
+          <Page title={t.budgets.title}>
             <ErrorState
-              description="You do not have permission to view budgets (403)."
-              title="Access denied"
+              description={t.budgets.forbidden}
+              title={t.common.accessDenied}
             />
           </Page>
         );
       }
       return (
-        <Page title="Budgets">
+        <Page title={t.budgets.title}>
           <ErrorState
-            description={loadErrorMessage(error)}
-            title="Could not load your budgets"
+            description={loadErrorMessage(error, t)}
+            title={t.budgets.loadFailedTitle}
           />
         </Page>
       );
@@ -65,8 +68,8 @@ export default async function BudgetsPage() {
 
   return (
     <Page
-      description="Set monthly spending limits per category. Spent and remaining amounts come from your recorded expenses."
-      title="Budgets"
+      description={t.budgets.description}
+      title={t.budgets.title}
     >
       <BudgetsManager
         budgets={budgets}

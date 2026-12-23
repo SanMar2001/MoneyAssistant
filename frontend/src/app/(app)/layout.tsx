@@ -2,29 +2,42 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AppNav } from "@/components/app-nav";
+import { LanguageSelector } from "@/components/language-selector";
+import { Mark } from "@/components/line-art";
 import { LogoutButton } from "@/components/logout-button";
+import { ThemeSelector } from "@/components/theme-selector";
+import { getMessages } from "@/lib/i18n/server";
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default async function AppLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const t = await getMessages();
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="mx-auto w-full max-w-6xl lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
       <a
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-zinc-900 focus:outline-2 focus:outline-offset-2 focus:outline-zinc-900 dark:focus:bg-zinc-900 dark:focus:text-zinc-100 dark:focus:outline-zinc-100"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-ink focus:text-canvas focus:px-4 focus:py-2"
         href="#main-content"
       >
-        Skip to content
+        {t.shell.skipToContent}
       </a>
-      <header className="border-b border-zinc-200 dark:border-zinc-800">
-        <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <Link
-            className="rounded font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
-            href="/"
-          >
-            MoneyAssistant
-          </Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <AppNav />
-            <LogoutButton />
-          </div>
+      <header className="grid grid-cols-[1fr_auto] items-center gap-x-2 border-b border-line px-4 pt-3 sm:px-6 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:items-stretch lg:gap-8 lg:overflow-y-auto lg:border-b-0 lg:pt-12 lg:pr-0 lg:pb-8">
+        <Link
+          className="flex items-center gap-2 font-medium tracking-tight"
+          href="/"
+        >
+          <Mark />
+          <span className="max-[419px]:sr-only">MoneyAssistant</span>
+        </Link>
+        <div className="col-span-2 row-start-2 pt-1 lg:pt-0">
+          <AppNav />
+        </div>
+        <div className="flex items-center gap-1 lg:mt-auto lg:-ml-3 lg:flex-col lg:items-start lg:gap-3">
+          <ThemeSelector />
+          <LanguageSelector />
+          <LogoutButton />
         </div>
       </header>
       {children}

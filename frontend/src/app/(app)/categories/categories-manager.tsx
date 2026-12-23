@@ -8,40 +8,35 @@ import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
 import { callApi, type ApiResult } from "@/lib/api/browser";
 import type { Category } from "@/lib/api/types";
+import { errorText, type Messages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n/client";
 
 const MAX_NAME_LENGTH = 100;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  duplicate_name: "A category with this name already exists.",
-  category_in_use:
-    "This category has movements and cannot be deleted. Remove or move its movements first.",
-  invalid_name: "Enter a name of 1–100 characters.",
-  network: "Could not reach the server. Check your connection and try again.",
-  forbidden: "You do not have permission to change categories (403).",
-  forbidden_origin:
-    "This request was blocked for security reasons. Reload the page and try again.",
-  not_found: "That category no longer exists. Reload the page.",
-  upstream_timeout: "The server took too long to respond. Try again.",
-  upstream_unavailable: "The server is unavailable. Try again shortly.",
-};
+type ErrorKey =
+  | keyof Messages["common"]["errors"]
+  | keyof Messages["categories"]["errors"];
 
-function messageFor(result: Extract<ApiResult, { ok: false }>): string {
-  return ERROR_MESSAGES[result.code] ?? "Could not save the change. Try again.";
+// Error code from the Route Handler; the text is chosen when rendering.
+function codeFor(result: Extract<ApiResult, { ok: false }>): string {
+  return result.code || "fallback";
 }
 
-function nameError(value: string): string | null {
+function nameError(value: string): ErrorKey | null {
   const trimmed = value.trim();
   if (!trimmed) {
-    return "Enter a category name.";
+    return "nameRequired";
   }
   if (trimmed.length > MAX_NAME_LENGTH) {
-    return `Use at most ${MAX_NAME_LENGTH} characters.`;
+    return "nameTooLong";
   }
   return null;
 }
 
 export function CategoriesManager({ categories }: { categories: Category[] }) {
   const router = useRouter();
+  const { common, categories: t } = useMessages();
+  const errors = { ...common.errors, ...t.errors };
 
   const [newName, setNewName] = useState("");
   const [newError, setNewError] = useState<string | null>(null);
@@ -85,7 +80,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setNewError(messageFor(result));
+      setNewError(codeFor(result));
       return;
     }
     setNewName("");
@@ -126,7 +121,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setEditError(messageFor(result));
+      setEditError(codeFor(result));
       return;
     }
     setEditingId(null);
@@ -148,7 +143,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
       return;
     }
     if (!result.ok) {
-      setDeleteError(messageFor(result));
+      setDeleteError(codeFor(result));
       return;
     }
     setConfirmingId(null);
@@ -156,20 +151,20 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-14">
       <section
         aria-labelledby="new-category-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="new-category-heading">
-          New category
+        <h2 className="heading" id="new-category-heading">
+          {t.newHeading}
         </h2>
-        <form className="flex flex-col gap-3" noValidate onSubmit={handleCreate}>
+        <form className="flex flex-col gap-4" noValidate onSubmit={handleCreate}>
           <TextField
-            error={newError ?? undefined}
-            hint="1–100 characters; leading and trailing spaces are ignored."
+            error={newError !== null ? errorText(errors, newError) : undefined}
+            hint={common.nameHint}
             id="new-category-name"
-            label="Category name"
+            label={t.name}
             maxLength={MAX_NAME_LENGTH}
             name="name"
             onChange={(event) => setNewName(event.target.value)}
@@ -177,7 +172,7 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
           />
           <div>
             <Button disabled={creating} type="submit">
-              {creating ? "Creating…" : "Create category"}
+              {creating ? common.creating : t.create}
             </Button>
           </div>
         </form>
@@ -185,24 +180,24 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
 
       <section
         aria-labelledby="category-list-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="category-list-heading">
-          Your categories
+        <h2 className="heading" id="category-list-heading">
+          {t.listHeading}
         </h2>
         {categories.length === 0 ? (
           <EmptyState
-            description="Create a category above to organize your movements."
-            title="No categories yet"
+            description={t.emptyDescription}
+            title={common.noCategoriesTitle}
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {categories.map((category) => {
               const editing = editingId === category.id;
               const confirming = confirmingId === category.id;
               return (
                 <li
-                  className="rounded border border-zinc-200 p-3 dark:border-zinc-800"
+                  className="py-4"
                   key={category.id}
                 >
                   {editing ? (
@@ -213,9 +208,9 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
                     >
                       <TextField
                         autoFocus
-                        error={editError ?? undefined}
+                        error={editError !== null ? errorText(errors, editError) : undefined}
                         id={`edit-category-${category.id}`}
-                        label={`New name for ${category.name}`}
+                        label={common.newNameFor(category.name)}
                         maxLength={MAX_NAME_LENGTH}
                         name="name"
                         onChange={(event) => setEditName(event.target.value)}
@@ -223,57 +218,58 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
                       />
                       <div className="flex flex-wrap gap-2">
                         <Button disabled={savingEdit} type="submit">
-                          {savingEdit ? "Saving…" : "Save"}
+                          {savingEdit ? common.saving : common.save}
                         </Button>
                         <Button
                           onClick={() => setEditingId(null)}
                           variant="secondary"
                         >
-                          Cancel
+                          {common.cancel}
                         </Button>
                       </div>
                     </form>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span>{category.name}</span>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="-mr-3 ml-auto flex flex-wrap">
                         <Button
-                          aria-label={`Edit ${category.name}`}
+                          aria-label={common.editItem(category.name)}
                           onClick={() => startEdit(category)}
-                          variant="secondary"
+                          variant="ghost"
                         >
-                          Edit
+                          {common.edit}
                         </Button>
                         <Button
-                          aria-label={`Delete ${category.name}`}
+                          aria-label={common.deleteItem(category.name)}
                           onClick={() => {
                             setConfirmingId(category.id);
                             setDeleteError(null);
                             setEditingId(null);
                           }}
-                          variant="secondary"
+                          variant="ghost"
                         >
-                          Delete
+                          {common.delete}
                         </Button>
                       </div>
                     </div>
                   )}
 
                   {confirming && !editing ? (
-                    <div className="mt-3 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                      <p>Delete “{category.name}”? This cannot be undone.</p>
+                    <div className="mt-3 flex flex-col gap-3 bg-panel p-4">
+                      <p>{common.confirmDeleteItem(category.name)}</p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           disabled={deleting}
                           onClick={() => handleDelete(category)}
+                          variant="danger"
                         >
-                          {deleting ? "Deleting…" : "Yes, delete"}
+                          {deleting ? common.deleting : common.confirmDelete}
                         </Button>
                         <Button
                           onClick={() => setConfirmingId(null)}
                           variant="secondary"
                         >
-                          Keep category
+                          {t.keep}
                         </Button>
                       </div>
                     </div>
@@ -281,10 +277,10 @@ export function CategoriesManager({ categories }: { categories: Category[] }) {
 
                   {deleteError && confirming ? (
                     <p
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
+                      className="mt-2 text-sm font-medium text-danger"
                       role="alert"
                     >
-                      {deleteError}
+                      {errorText(errors, deleteError)}
                     </p>
                   ) : null}
                 </li>

@@ -5,17 +5,19 @@ import { ErrorState } from "@/components/states";
 import { ApiError, listCategories } from "@/lib/api/client";
 import type { Category } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
+import type { Messages } from "@/lib/i18n";
+import { getMessages } from "@/lib/i18n/server";
 
 import { CategoriesManager } from "./categories-manager";
 
-function loadErrorMessage(error: ApiError): string {
+function loadErrorMessage(error: ApiError, t: Messages): string {
   if (error.kind === "timeout") {
-    return "The server took too long to respond. Try again.";
+    return t.common.loadTimeout;
   }
   if (error.kind === "network") {
-    return "Could not reach the backend. Check that it is running and try again.";
+    return t.common.loadNetwork;
   }
-  return "Could not load your categories. Try again later.";
+  return t.categories.loadFailed;
 }
 
 export default async function CategoriesPage() {
@@ -23,6 +25,7 @@ export default async function CategoriesPage() {
   if (!token) {
     redirect("/login");
   }
+  const t = await getMessages();
 
   let categories: Category[];
   try {
@@ -34,19 +37,19 @@ export default async function CategoriesPage() {
       }
       if (error.kind === "forbidden") {
         return (
-          <Page title="Categories">
+          <Page title={t.categories.title}>
             <ErrorState
-              description="You do not have permission to view categories (403)."
-              title="Access denied"
+              description={t.categories.forbidden}
+              title={t.common.accessDenied}
             />
           </Page>
         );
       }
       return (
-        <Page title="Categories">
+        <Page title={t.categories.title}>
           <ErrorState
-            description={loadErrorMessage(error)}
-            title="Could not load your categories"
+            description={loadErrorMessage(error, t)}
+            title={t.categories.loadFailedTitle}
           />
         </Page>
       );
@@ -56,8 +59,8 @@ export default async function CategoriesPage() {
 
   return (
     <Page
-      description="Categories group your movements. Only you can see and change them."
-      title="Categories"
+      description={t.categories.description}
+      title={t.categories.title}
     >
       <CategoriesManager categories={categories} />
     </Page>

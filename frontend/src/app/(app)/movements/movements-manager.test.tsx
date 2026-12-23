@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
   within,
-} from "@testing-library/react";
+} from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, Category, Movement } from "@/lib/api/types";
@@ -140,9 +140,9 @@ describe("MovementsManager", () => {
     renderManager();
 
     expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.getByText("12.50 COP")).toBeInTheDocument();
+    expect(screen.getByText("12,50 COP")).toBeInTheDocument();
     expect(screen.getByText("Income · Salary")).toBeInTheDocument();
-    expect(screen.getByText("1000.00 COP")).toBeInTheDocument();
+    expect(screen.getByText("1.000,00 COP")).toBeInTheDocument();
   });
 
   it.each([
@@ -341,7 +341,7 @@ describe("MovementsManager", () => {
     renderManager({ movements: [transfer] });
 
     expect(screen.getByText("Transfer · Efectivo → Bank")).toBeInTheDocument();
-    expect(screen.getByText("50.00 COP")).toBeInTheDocument();
+    expect(screen.getByText("50,00 COP")).toBeInTheDocument();
     expect(screen.queryByText("Expense · Food")).not.toBeInTheDocument();
   });
 
@@ -354,7 +354,7 @@ describe("MovementsManager", () => {
     renderManager({ movements: [transfer] });
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Efectivo to Bank 50.00 on 2026-12-12",
+        name: "Edit Efectivo to Bank 50,00 on December 12, 2026",
       }),
     );
 
@@ -405,7 +405,7 @@ describe("MovementsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Food 12.50 on 2026-12-10",
+        name: "Edit Food 12,50 on December 10, 2026",
       }),
     );
 
@@ -446,7 +446,7 @@ describe("MovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Food 12.50 on 2026-12-10",
+        name: "Edit Food 12,50 on December 10, 2026",
       }),
     );
 
@@ -475,7 +475,7 @@ describe("MovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit Food 12.50 on 2026-12-10",
+        name: "Edit Food 12,50 on December 10, 2026",
       }),
     );
     fireEvent.change(screen.getByLabelText("Amount"), {
@@ -495,12 +495,12 @@ describe("MovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Delete Food 12.50 on 2026-12-10",
+        name: "Delete Food 12,50 on December 10, 2026",
       }),
     );
 
     expect(
-      screen.getByText(/Delete this movement of 12.50 COP in Food/),
+      screen.getByText(/Delete this movement of 12,50 COP in Food/),
     ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -518,7 +518,7 @@ describe("MovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Delete Food 12.50 on 2026-12-10",
+        name: "Delete Food 12,50 on December 10, 2026",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
@@ -588,7 +588,7 @@ describe("MovementsManager", () => {
     renderManager();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Delete Food 12.50 on 2026-12-10",
+        name: "Delete Food 12,50 on December 10, 2026",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));

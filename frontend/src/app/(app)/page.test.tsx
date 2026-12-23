@@ -123,11 +123,10 @@ describe("Home monthly summary", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Resumen financiero" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveAttribute("lang", "es");
     expect(screen.getByText("Diciembre de 2026")).toBeInTheDocument();
 
     const totals = screen.getByRole("region", {
-      name: "Totales de Diciembre de 2026",
+      name: "Totales de diciembre de 2026",
     });
     expect(totals).toHaveTextContent("COP 480.000,00");
     expect(totals).toHaveTextContent("COP 500.000,00");
@@ -239,7 +238,7 @@ describe("Home monthly summary", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "Totales de Diciembre de 2026" }),
+      screen.getByRole("region", { name: "Totales de diciembre de 2026" }),
     ).toHaveTextContent("COP 0,00");
   });
 
@@ -324,7 +323,7 @@ describe("Home monthly summary", () => {
     );
     expect(budgets).toHaveTextContent("No se pudo conectar con el backend");
     expect(
-      screen.getByRole("region", { name: "Totales de Diciembre de 2026" }),
+      screen.getByRole("region", { name: "Totales de diciembre de 2026" }),
     ).toHaveTextContent("COP 480.000,00");
   });
 

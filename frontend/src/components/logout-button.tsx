@@ -3,11 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import type { Messages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n/client";
+
 import { Button } from "./button";
+
+type ErrorKey = keyof Pick<
+  Messages["shell"],
+  "signOutFailed" | "signOutNetwork"
+>;
 
 export function LogoutButton() {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const t = useMessages().shell;
+  const [error, setError] = useState<ErrorKey | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleLogout() {
@@ -22,27 +31,28 @@ export function LogoutButton() {
         router.replace("/login");
         return;
       }
-      setError("Could not sign out. Try again.");
+      setError("signOutFailed");
     } catch {
-      setError("Could not reach the server. Try again.");
+      setError("signOutNetwork");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="flex flex-col items-end gap-2 lg:items-start">
       <Button
         disabled={pending}
         onClick={handleLogout}
+        className="-mr-3 lg:mr-0"
         type="button"
-        variant="secondary"
+        variant="ghost"
       >
-        {pending ? "Signing out…" : "Sign out"}
+        {pending ? t.signingOut : t.signOut}
       </Button>
       {error ? (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-          {error}
+        <p className="text-sm text-danger" role="alert">
+          {t[error]}
         </p>
       ) : null}
     </div>

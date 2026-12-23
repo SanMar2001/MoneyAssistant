@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@/test/english";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -60,8 +60,8 @@ describe("BudgetsPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Budgets" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Comida · 2026-12")).toBeInTheDocument();
-    expect(screen.getByText("Remaining: 75000.00 COP")).toBeInTheDocument();
+    expect(screen.getByText("Comida · December 2026")).toBeInTheDocument();
+    expect(screen.getByText("Remaining: 75.000,00 COP")).toBeInTheDocument();
     expect(mocks.listBudgets).toHaveBeenCalledWith("token-123");
     expect(mocks.listCategories).toHaveBeenCalledWith("token-123");
   });

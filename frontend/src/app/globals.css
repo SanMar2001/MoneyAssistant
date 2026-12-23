@@ -1,1 +1,93 @@
 @import "tailwindcss";
+
+/* Tokens (ADR-0012, docs/design-system.md). Each color declares light and dark
+   once with light-dark(); components never use `dark:` or raw palette colors.
+   The interface is monochrome: only money and errors carry color. */
+@theme {
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: light-dark(#ffffff, #000000);
+  --color-panel: light-dark(#f2f2f2, #161616);
+  --color-panel-strong: light-dark(#e4e4e4, #2a2a2a);
+  --color-line: light-dark(#e0e0e0, #2e2e2e);
+  --color-line-strong: light-dark(#838383, #7a7a7a);
+  --color-ink: light-dark(#000000, #ffffff);
+  --color-muted: light-dark(#5e5e5e, #a3a3a3);
+
+  /* An expense is not an error, so it never shares the danger color. */
+  --color-income: light-dark(#17663a, #7ccf9b);
+  --color-expense: light-dark(#8a4710, #e3ab7c);
+  --color-danger: light-dark(#b3261e, #ff8f86);
+
+  --text-figure: clamp(2.25rem, 1.5rem + 3vw, 3.75rem);
+  --text-figure--line-height: 1.05;
+  --text-figure--letter-spacing: -0.04em;
+
+  --default-transition-duration: 160ms;
+  --animate-sweep: sweep 2.2s ease-in-out infinite;
+  --animate-orbit: spin 24s linear infinite;
+
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  /* Theme change: cross-fade driven by ThemeSelector. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 320ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@utility panel {
+  @apply bg-panel p-4 sm:p-6;
+}
+
+@utility rows {
+  @apply divide-y divide-line border-y border-line;
+}
+
+@utility heading {
+  @apply text-2xl font-medium tracking-[-0.03em] text-balance;
+}
+
+@utility field {
+  @apply min-h-11 w-full min-w-0 rounded-sm border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger;
+}
+
+@utility link {
+  @apply font-medium text-ink underline underline-offset-4 hover:decoration-2;
+}

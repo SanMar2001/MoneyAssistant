@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/button";
+import { MovementIcon } from "@/components/money";
 import { SelectField } from "@/components/select-field";
 import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
@@ -16,23 +17,19 @@ import type {
   RecurringMovementInput,
   RecurringMovementType,
 } from "@/lib/api/types";
+import { formatDate } from "@/lib/dates";
+import { formatAmount } from "@/lib/format";
+import { errorText, type Messages } from "@/lib/i18n";
+import { useLocale, useMessages } from "@/lib/i18n/client";
 
 const MAX_DESCRIPTION_LENGTH = 255;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 const ZERO = /^0+(\.0{1,2})?$/;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  invalid_recurring:
-    "The server rejected the recurring movement. Check the category, account, amount, and dates.",
-  network: "Could not reach the server. Check your connection and try again.",
-  forbidden: "You do not have permission to change recurring movements (403).",
-  forbidden_origin:
-    "This request was blocked for security reasons. Reload the page and try again.",
-  not_found: "That recurring movement no longer exists. Reload the page.",
-  upstream_timeout: "The server took too long to respond. Try again.",
-  upstream_unavailable: "The server is unavailable. Try again shortly.",
-};
+type ErrorKey =
+  | keyof Messages["common"]["errors"]
+  | keyof Messages["recurring"]["errors"];
 
 type FormErrors = Partial<
   Record<
@@ -43,32 +40,30 @@ type FormErrors = Partial<
     | "startDate"
     | "endDate"
     | "description",
-    string
+    ErrorKey
   >
 >;
 
-function messageFor(result: Extract<ApiResult, { ok: false }>): string {
-  return (
-    ERROR_MESSAGES[result.code] ??
-    "Could not save the recurring movement. Try again."
-  );
+// Error code from the Route Handler; the text is chosen when rendering.
+function codeFor(result: Extract<ApiResult, { ok: false }>): string {
+  return result.code || "fallback";
 }
 
-function amountError(value: string): string | null {
+function amountError(value: string): ErrorKey | null {
   const trimmed = value.trim();
   if (!trimmed) {
-    return "Enter an amount.";
+    return "amountRequired";
   }
   if (trimmed.startsWith("-")) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   if (!AMOUNT.test(trimmed)) {
     return /^\d{1,12}\.\d{3,}$/.test(trimmed)
-      ? "Use at most 2 decimal places."
-      : "Use digits with up to 2 decimals, for example 12.50.";
+      ? "tooManyDecimals"
+      : "amountFormat";
   }
   if (ZERO.test(trimmed)) {
-    return "Enter an amount greater than 0.";
+    return "amountPositive";
   }
   return null;
 }
@@ -84,13 +79,13 @@ function validateForm(
 ): FormErrors {
   const errors: FormErrors = {};
   if (type !== "income" && type !== "expense") {
-    errors.type = "Choose income or expense.";
+    errors.type = "typeRequired";
   }
   if (!categoryId) {
-    errors.category = "Choose a category.";
+    errors.category = "categoryRequired";
   }
   if (!accountId) {
-    errors.account = "Choose an account.";
+    errors.account = "accountRequired";
   }
   const amountMessage = amountError(amount);
   if (amountMessage) {
@@ -98,23 +93,23 @@ function validateForm(
   }
   const trimmedStart = startDate.trim();
   if (!trimmedStart) {
-    errors.startDate = "Choose a start date.";
+    errors.startDate = "startDateRequired";
   } else if (!DATE.test(trimmedStart)) {
-    errors.startDate = "Use a date in YYYY-MM-DD format.";
+    errors.startDate = "dateFormat";
   }
   const trimmedEnd = endDate.trim();
   if (trimmedEnd) {
     if (!DATE.test(trimmedEnd)) {
-      errors.endDate = "Use a date in YYYY-MM-DD format.";
+      errors.endDate = "dateFormat";
     } else if (
       DATE.test(trimmedStart) &&
       trimmedEnd < trimmedStart
     ) {
-      errors.endDate = "End date must be on or after the start date.";
+      errors.endDate = "endBeforeStart";
     }
   }
   if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
-    errors.description = `Use at most ${MAX_DESCRIPTION_LENGTH} characters.`;
+    errors.description = "descriptionTooLong";
   }
   return errors;
 }
@@ -133,6 +128,9 @@ export function RecurringMovementsManager({
   recurringMovements,
 }: RecurringMovementsManagerProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const { common, recurring: t } = useMessages();
+  const errors = { ...common.errors, ...t.errors };
   const firstCategoryId = categories[0]?.id ?? "";
   const firstAccountId = accounts[0]?.id ?? "";
   const categoryNames = new Map(
@@ -160,7 +158,10 @@ export function RecurringMovementsManager({
 
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
-  const [generateMessage, setGenerateMessage] = useState<string | null>(null);
+  // `count` is null when the backend omits it; the whole state is null before generating.
+  const [generated, setGenerated] = useState<{ count: number | null } | null>(
+    null,
+  );
 
   function handleExpired(result: ApiResult): boolean {
     if (!result.ok && result.status === 401) {
@@ -252,7 +253,7 @@ export function RecurringMovementsManager({
       return;
     }
     if (!result.ok) {
-      setFormError(messageFor(result));
+      setFormError(codeFor(result));
       return;
     }
     resetForm();
@@ -274,7 +275,7 @@ export function RecurringMovementsManager({
       return;
     }
     if (!result.ok) {
-      setDeleteError(messageFor(result));
+      setDeleteError(codeFor(result));
       return;
     }
     setConfirmingId(null);
@@ -290,14 +291,14 @@ export function RecurringMovementsManager({
     }
     setGenerating(true);
     setGenerateError(null);
-    setGenerateMessage(null);
+    setGenerated(null);
     const result = await callApi("/api/recurring-movements/generate", "POST");
     setGenerating(false);
     if (handleExpired(result)) {
       return;
     }
     if (!result.ok) {
-      setGenerateError(messageFor(result));
+      setGenerateError(codeFor(result));
       return;
     }
     const data = result.data as
@@ -307,13 +308,7 @@ export function RecurringMovementsManager({
       typeof data?.generation?.generated_count === "number"
         ? data.generation.generated_count
         : null;
-    setGenerateMessage(
-      count === null
-        ? "Generation completed."
-        : count === 0
-          ? "No movements were due."
-          : `Generated ${count} ${count === 1 ? "movement" : "movements"}.`,
-    );
+    setGenerated({ count });
     router.refresh();
   }
 
@@ -322,17 +317,17 @@ export function RecurringMovementsManager({
       <EmptyState
         description={
           <>
-            You need at least one category before creating recurring movements.{" "}
+            {t.needCategory}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/categories"
             >
-              Create a category
+              {common.createCategory}
             </Link>
             .
           </>
         }
-        title="No categories yet"
+        title={common.noCategoriesTitle}
       />
     );
   }
@@ -342,56 +337,55 @@ export function RecurringMovementsManager({
       <EmptyState
         description={
           <>
-            You need at least one account before creating recurring movements.{" "}
+            {t.needAccount}{" "}
             <Link
-              className="font-medium underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100"
+              className="link"
               href="/accounts"
             >
-              Manage accounts
+              {common.manageAccounts}
             </Link>
             .
           </>
         }
-        title="No accounts yet"
+        title={common.noAccountsTitle}
       />
     );
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-14">
       <section
         aria-labelledby="generate-recurring-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="generate-recurring-heading">
-          Generate due movements
+        <h2 className="heading" id="generate-recurring-heading">
+          {t.generate}
         </h2>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Creates every missing monthly occurrence up to today for your active
-          templates. Already generated movements are not duplicated.
+        <p className="text-sm text-muted">
+          {t.generateNote}
         </p>
         <div>
           <Button disabled={generating} onClick={handleGenerate}>
-            {generating ? "Generating…" : "Generate due movements"}
+            {generating ? t.generating : t.generate}
           </Button>
         </div>
         {generateError ? (
-          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-            {generateError}
+          <p className="text-sm font-medium text-danger" role="alert">
+            {errorText(errors, generateError)}
           </p>
         ) : null}
-        {generateMessage ? <p role="status">{generateMessage}</p> : null}
+        {generated ? <p role="status">{t.generated(generated.count)}</p> : null}
       </section>
 
       <section
         aria-labelledby="recurring-form-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="recurring-form-heading">
-          {editingId ? "Edit recurring movement" : "New recurring movement"}
+        <h2 className="heading" id="recurring-form-heading">
+          {editingId ? t.editHeading : t.newHeading}
         </h2>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           key={editingId ?? "new"}
           noValidate
           onSubmit={handleSubmit}
@@ -399,28 +393,28 @@ export function RecurringMovementsManager({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField
               disabled={editingId !== null}
-              error={fieldErrors.type}
+              error={fieldErrors.type && errors[fieldErrors.type]}
               hint={
                 editingId
-                  ? "Template type cannot be changed. Deactivate it and create a new one to change it."
+                  ? t.typeLocked
                   : undefined
               }
               id="recurring-type"
-              label="Type"
+              label={common.type}
               name="type"
               onChange={(event) =>
                 setType(event.target.value as RecurringMovementType)
               }
               value={type}
             >
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
+              <option value="income">{common.types.income}</option>
+              <option value="expense">{common.types.expense}</option>
             </SelectField>
             <SelectField
               autoFocus={editingId !== null}
-              error={fieldErrors.category}
+              error={fieldErrors.category && errors[fieldErrors.category]}
               id="recurring-category"
-              label="Category"
+              label={common.category}
               name="category_id"
               onChange={(event) => setCategoryId(event.target.value)}
               value={categoryId}
@@ -432,9 +426,9 @@ export function RecurringMovementsManager({
               ))}
             </SelectField>
             <SelectField
-              error={fieldErrors.account}
+              error={fieldErrors.account && errors[fieldErrors.account]}
               id="recurring-account"
-              label="Account"
+              label={common.account}
               name="account_id"
               onChange={(event) => setAccountId(event.target.value)}
               value={accountId}
@@ -442,40 +436,40 @@ export function RecurringMovementsManager({
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
-                  {account.is_default ? " (default)" : ""}
+                  {account.is_default ? common.defaultSuffix : ""}
                 </option>
               ))}
             </SelectField>
             <TextField
-              error={fieldErrors.amount}
-              hint="Exact decimal, up to 2 places. Currency: COP."
+              error={fieldErrors.amount && errors[fieldErrors.amount]}
+              hint={common.amountHint}
               id="recurring-amount"
               inputMode="decimal"
-              label="Amount"
+              label={common.amount}
               name="amount"
               onChange={(event) => setAmount(event.target.value)}
               value={amount}
             />
             <TextField
               disabled={editingId !== null}
-              error={fieldErrors.startDate}
+              error={fieldErrors.startDate && errors[fieldErrors.startDate]}
               hint={
                 editingId
-                  ? "Start date cannot be changed; it anchors the monthly schedule."
-                  : "First monthly occurrence (YYYY-MM-DD); occurrences are clamped to month end."
+                  ? t.startDateLocked
+                  : t.startDateHint
               }
               id="recurring-start-date"
-              label="Start date"
+              label={t.startDate}
               name="start_date"
               onChange={(event) => setStartDate(event.target.value)}
               type="date"
               value={startDate}
             />
             <TextField
-              error={fieldErrors.endDate}
-              hint="Optional. No occurrences are generated after this date."
+              error={fieldErrors.endDate && errors[fieldErrors.endDate]}
+              hint={t.endDateHint}
               id="recurring-end-date"
-              label="End date (optional)"
+              label={t.endDate}
               name="end_date"
               onChange={(event) => setEndDate(event.target.value)}
               type="date"
@@ -483,30 +477,30 @@ export function RecurringMovementsManager({
             />
           </div>
           <TextField
-            error={fieldErrors.description}
+            error={fieldErrors.description && errors[fieldErrors.description]}
             id="recurring-description"
-            label="Description (optional)"
+            label={common.descriptionOptional}
             maxLength={MAX_DESCRIPTION_LENGTH}
             name="description"
             onChange={(event) => setDescription(event.target.value)}
             value={description}
           />
           {formError ? (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              {formError}
+            <p className="text-sm font-medium text-danger" role="alert">
+              {errorText(errors, formError)}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button disabled={saving} type="submit">
               {saving
-                ? "Saving…"
+                ? common.saving
                 : editingId
-                  ? "Save changes"
-                  : "Add recurring movement"}
+                  ? common.saveChanges
+                  : t.add}
             </Button>
             {editingId ? (
               <Button onClick={resetForm} variant="secondary">
-                Cancel
+                {common.cancel}
               </Button>
             ) : null}
           </div>
@@ -515,91 +509,99 @@ export function RecurringMovementsManager({
 
       <section
         aria-labelledby="recurring-list-heading"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <h2 className="text-lg font-semibold" id="recurring-list-heading">
-          Your recurring movements
+        <h2 className="heading" id="recurring-list-heading">
+          {t.listHeading}
         </h2>
         {recurringMovements.length === 0 ? (
           <EmptyState
-            description="Create a monthly template above, then use Generate due movements to record occurrences up to today."
-            title="No recurring movements yet"
+            description={t.emptyDescription}
+            title={t.emptyTitle}
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {recurringMovements.map((template) => {
               const confirming = confirmingId === template.id;
               const categoryName =
-                categoryNames.get(template.category_id) ?? "Unknown category";
+                categoryNames.get(template.category_id) ?? common.unknownCategory;
               const accountName =
-                accountNames.get(template.account_id) ?? "Unknown account";
-              const typeLabel = template.type === "income" ? "Income" : "Expense";
-              const templateLabel = `${typeLabel} for ${categoryName} starting ${template.start_date}`;
+                accountNames.get(template.account_id) ?? common.unknownAccount;
+              const typeLabel = common.types[template.type];
+              const templateLabel = t.itemLabel(
+                typeLabel,
+                categoryName,
+                formatDate(template.start_date, locale),
+              );
               return (
                 <li
-                  className="rounded border border-zinc-200 p-3 dark:border-zinc-800"
+                  className="py-4"
                   key={template.id}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex flex-col gap-1">
-                      <p className="font-medium">
-                        {typeLabel} · {categoryName}
-                      </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {accountName} · {template.amount} COP
-                      </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        Monthly · Starts {template.start_date}
-                        {template.end_date
-                          ? ` · Ends ${template.end_date}`
-                          : " · No end date"}
-                      </p>
-                      {template.description ? (
-                        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                          {template.description}
+                    <div className="flex min-w-0 items-start gap-3">
+                      <MovementIcon type={template.type} />
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <p className="font-medium">
+                          {typeLabel} · {categoryName}
                         </p>
-                      ) : null}
+                        <p className="text-sm text-muted tabular-nums">
+                          {accountName} · {formatAmount(template.amount)} COP
+                        </p>
+                        <p className="text-sm text-muted">
+                          {t.schedule(
+                            formatDate(template.start_date, locale),
+                            template.end_date &&
+                              formatDate(template.end_date, locale),
+                          )}
+                        </p>
+                        {template.description ? (
+                          <p className="text-sm text-muted">
+                            {template.description}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="-mt-2 -mr-3 ml-auto flex flex-wrap">
                       <Button
-                        aria-label={`Edit ${templateLabel}`}
+                        aria-label={common.editItem(templateLabel)}
                         onClick={() => startEdit(template)}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Edit
+                        {common.edit}
                       </Button>
                       <Button
-                        aria-label={`Deactivate ${templateLabel}`}
+                        aria-label={t.deactivateLabel(templateLabel)}
                         onClick={() => {
                           setConfirmingId(template.id);
                           setDeleteError(null);
                           setEditingId(null);
                         }}
-                        variant="secondary"
+                        variant="ghost"
                       >
-                        Deactivate
+                        {t.deactivate}
                       </Button>
                     </div>
                   </div>
 
                   {confirming ? (
-                    <div className="mt-3 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                    <div className="mt-3 flex flex-col gap-3 bg-panel p-4">
                       <p>
-                        Deactivate this recurring template? It stops generating
-                        future movements. Already generated movements are kept.
+                        {t.confirmDeactivate}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           disabled={deleting}
                           onClick={() => handleDeactivate(template.id)}
+                          variant="danger"
                         >
-                          {deleting ? "Deactivating…" : "Yes, deactivate"}
+                          {deleting ? t.deactivating : t.confirmDeactivateButton}
                         </Button>
                         <Button
                           onClick={() => setConfirmingId(null)}
                           variant="secondary"
                         >
-                          Keep template
+                          {t.keep}
                         </Button>
                       </div>
                     </div>
@@ -607,10 +609,10 @@ export function RecurringMovementsManager({
 
                   {deleteError && confirming ? (
                     <p
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
+                      className="mt-2 text-sm font-medium text-danger"
                       role="alert"
                     >
-                      {deleteError}
+                      {errorText(errors, deleteError)}
                     </p>
                   ) : null}
                 </li>

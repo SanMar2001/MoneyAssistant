@@ -1,15 +1,20 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export type ButtonVariant = "primary" | "secondary";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const base =
-  "inline-flex items-center justify-center rounded px-4 py-2 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:outline-zinc-100";
+  "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full py-2 whitespace-nowrap text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300",
+    "bg-ink px-5 text-canvas enabled:hover:bg-muted",
   secondary:
-    "border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800",
+    "bg-panel-strong px-5 enabled:hover:bg-line-strong/50",
+  // Quiet row actions (edit, delete, discard).
+  ghost: "px-3 text-muted enabled:hover:bg-panel-strong enabled:hover:text-ink",
+  // Final step of a destructive confirmation.
+  danger:
+    "bg-danger px-5 text-canvas enabled:hover:bg-ink",
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
