@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, accounts/transfers, budgets, recurring movements, and a monthly dashboard. AI/Ollama integration is not present in the tracked code. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, accounts/transfers, budgets, recurring movements, and a monthly dashboard. The AI assistant backend boundary (B7/ADR-0010) is implemented with typed read-only tools and confirmed pending mutations; the assistant UI (F6) is not present yet. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -11,9 +11,9 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Track income and expenses.
 - Organize financial movements using categories.
 - Review balances, summaries, trends, and spending patterns.
-- Interact with financial data using natural language through an AI assistant.
-- Run the AI model locally (the previously considered direction is Ollama with a Qwen 3.5 9B-class model; this is not wired into the code yet).
-- Keep financial operations deterministic and validated in backend services; AI should call narrowly scoped tools/API operations rather than execute SQL or mutate the database directly.
+- Interact with financial data using natural language through an AI assistant (backend boundary implemented; assistant UI pending).
+- Run the AI model locally via an OpenAI-compatible local server (Qwen 3.5 tested); no cloud provider is wired in.
+- Keep financial operations deterministic and validated in backend services; AI calls narrowly scoped typed tools rather than executing SQL or mutating the database directly.
 
 ### Current implementation
 
@@ -34,13 +34,14 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Initial Category and Movement ORM models.
 - Minimal Next.js (App Router + TypeScript) frontend with lint and tests.
 - Frontend BFF authentication (F1): `/login` form, `POST`/`DELETE /api/session`, `httpOnly` session cookie, a server-only typed API client, private routes and a UX-only `proxy.ts` redirect. The token never reaches the browser (ADR-0004).
-- Accessible frontend shell and base design system (F2): private route group with skip link, header/nav/main landmarks, and reusable `Page`/`Button`/`TextField`/loading-empty-error components on Tailwind defaults (ADR-0005).
+- Accessible frontend shell and base design system (F2): private route group with skip link, header/nav/main landmarks, and reusable `Page`/`Button`/`TextField`/loading-empty-error components (ADR-0005), styled with the [design system](docs/design-system.md) tokens (ADR-0012, proposed).
 - Categories UI (F3): `/categories` lists, creates, renames and deletes owner-scoped categories through same-origin Route Handlers, with local validation, distinct backend errors (409 duplicate vs in-use, 401/403/404/422, network) and inline delete confirmation.
 - Movements UI (F4/B5.1): `/movements` lists, creates, edits and soft-deletes owner-scoped movements through same-origin Route Handlers, with exact decimal-string amounts, local validation, two-step delete confirmation, client-side date/category/type filters (the backend list route has no filters or pagination), account selection and `Transferencia`/`transfer` between the owner's own accounts (no category, immutable type on edit).
 - Accounts UI (B5.1, ADR-0008): `/accounts` lists opening/current balances exactly as returned by the backend, creates accounts with optional opening balance, renames/edits opening balance, deletes with confirmation (default/in-use 409 handled distinctly) and renders monthly balance history from `by_period` with account selection and empty/error/loading states.
-- Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006), plus the selected month's budgets with backend-derived spent/remaining values.
+- Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006), plus the selected month's budgets with backend-derived spent/remaining values. All screens display amounts in Colombian COP style (dot thousands, comma decimals, e.g. `1.555.455,00`) through `frontend/src/lib/format.ts`; API/input values stay exact dot-decimal strings.
 - Budgets UI (B6/ADR-0009): `/budgets` lists, creates, edits and deletes owner-scoped monthly category budgets through same-origin Route Handlers, displaying backend `spent`/`remaining` exactly, with local month/amount validation, distinct 409 duplicate mapping, 401 expiry handling and two-step delete confirmation.
 - Recurring movements UI (B6/ADR-0009): `/recurring-movements` manages monthly income/expense templates (income/expense only, immutable type and start date on edit, optional description/end date) and exposes an explicit idempotent "Generate due movements" action reporting the backend `generated_count`; mutations use same-origin Route Handlers with confirmation before deactivation.
+- Assistant backend (B7/ADR-0010): `POST /assistant/chat` requires auth, calls a backend-configured local OpenAI-compatible `/chat/completions` runtime with `httpx`, injects the server date/month, and runs a bounded allowlisted tool loop against owner-scoped services. Read-only tools cover monthly summaries, categories, accounts/balances, budget progress and monthly movements; `create_movement` only proposes a persisted pending action (`assistant_pending_actions`, migration `e5b1d9c3a742`) bound to the owner with TTL and single-use semantics. `POST /assistant/actions/{id}/confirm` requires a separate authenticated request, revalidates ownership/domain rules and executes atomically. Failures map to 503 (unavailable), 504 (timeout) and 502 (invalid model output/loop), with exact decimal money strings. The full B7 flow was verified end-to-end over real HTTP on 2026-12-22 against the local Qwen 3.5 runtime and a disposable isolated database: unauthenticated 401, all five read tools owner-scoped with exact figures, `create_movement` proposal without writing, foreign confirmation 404, explicit confirmation 200, replay 409 without duplicates, expired action 410 and domain revalidation 422 with rollback. The disposable database was dropped afterwards; the F6 assistant UI is pending.
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -55,8 +56,14 @@ Budgets and monthly recurring movements
 ([ADR-0009](docs/decisions/0009-budgets-and-recurring-transactions.md)) are
 implemented in backend services/API with migration `c4a8e2f19b70` and PostgreSQL
 tests, and in the frontend (`/budgets`, `/recurring-movements`, and the
-selected-month budget panel on `/`). AI tooling is still pending. Do not treat
-the current API as production-ready or expose it to an untrusted network.
+selected-month budget panel on `/`). The AI assistant backend boundary
+([ADR-0010](docs/decisions/0010-ai-assistant-boundary-and-local-runtime.md)) is
+implemented with read-only tools, pending mutation confirmation persisted in
+`assistant_pending_actions` (migration `e5b1d9c3a742`), and automated tests; its
+read-only slice was verified end-to-end over HTTP against the local Qwen 3.5
+runtime with a disposable isolated database. The assistant UI (F6) remains
+pending. Do not treat the current API as production-ready or expose it to an
+untrusted network.
 
 ## Repository layout
 
@@ -79,6 +86,7 @@ the current API as production-ready or expose it to an untrusted network.
     │   └── versions/
     └── src/backend/
         ├── main.py
+        ├── ai/
         ├── api/
         ├── core/
         ├── exceptions/
@@ -113,8 +121,8 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 ### Planned / undecided
 
 - Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, budgets, recurring movements, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
-- Local inference: Ollama and Qwen were discussed, but there is no integration in the current tracked backend.
-- AI orchestration/tool interface: not implemented; define it only after the core financial domain and authorization model are stable.
+- Local inference: a local OpenAI-compatible runtime with Qwen 3.5 is exposed through the backend-only assistant slice (ADR-0010); Ollama is not required.
+- AI orchestration/tool interface: backend boundary implemented (ADR-0010) with read-only tools, confirmed pending mutation actions, mocked tests and real-LLM HTTP E2E of the full B7 flow; the F6 assistant UI remains pending.
 
 ## Local development
 
@@ -144,9 +152,15 @@ JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 DB_ECHO=false
 CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
+# Optional local OpenAI-compatible assistant runtime (backend-only).
+# AI_BASE_URL=http://127.0.0.1:60255/v1
+# AI_MODEL=AtomicChat/qwen35-9b-Q6_K
+# AI_TIMEOUT_SECONDS=60
+# AI_MAX_TOOL_ROUNDS=4
+# AI_PENDING_ACTION_TTL_SECONDS=600
 ```
 
-Use values consistent with your own local configuration. Never commit real secrets. `JWT_ALGORITHM` must be one of `HS256`, `HS384`, or `HS512`; both signing and verification use it. `CORS_ORIGINS` is a JSON array. Sanitized templates are provided in `.env.example` and `backend/.env.example`.
+Use values consistent with your own local configuration. Never commit real secrets. `JWT_ALGORITHM` must be one of `HS256`, `HS384`, or `HS512`; both signing and verification use it. `CORS_ORIGINS` is a JSON array. Assistant settings are optional: without `AI_BASE_URL`/`AI_MODEL`, `/assistant/chat` returns 503. Sanitized templates are provided in `.env.example` and `backend/.env.example`.
 
 ### Start PostgreSQL
 
@@ -193,7 +207,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, and B6 budgets/recurring ownership/validation/aggregation. The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically). Frontend `npm test` covers pages, managers and same-origin Route Handlers for auth, categories, movements, accounts, budgets and recurring movements.
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, B6 budgets/recurring ownership/validation/aggregation, and B7 assistant tools/pending-action confirmation (mocked LLM/`httpx`, auth, tool validation, bounds, exact money, confirmation expiry/single-use/ownership and error mapping). The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically). Frontend `npm test` covers pages, managers and same-origin Route Handlers for auth, categories, movements, accounts, budgets and recurring movements.
 
 ```bash
 cd backend
@@ -201,7 +215,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Backend last verified: `130 passed` and `All checks passed!` (2026-12-18, B6 backend closure). The B6 frontend phase did not modify backend code or migrations.
+Backend last verified: `163 passed` and `All checks passed!` (2026-12-22, B7 complete). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
 
 ### Frontend
 
@@ -241,9 +255,10 @@ backend-derived spent/remaining amounts; `/recurring-movements` mutates through
 `POST /api/recurring-movements`, `PATCH`/`DELETE /api/recurring-movements/[id]`
 and the explicit `POST /api/recurring-movements/generate` action. Amounts stay
 exact decimal strings (at most two decimals in the UI) and are never parsed as
-floats; date/category/type filters run in the client because the backend list
-route has no filters or pagination. Frontend lint/test/build was verified green
-with 244 tests (2026-12-22). The B6 budget/recurring UI was verified with
+floats; they are formatted for display only in `src/lib/format.ts` (dot
+thousands, comma decimals, e.g. `1.555.455,00`). Date/category/type filters run
+in the client because the backend list route has no filters or pagination.
+Frontend lint/test/build was verified green with 247 tests (2026-12-22). The B6 budget/recurring UI was verified with
 automated RTL and Route Handler tests; manual browser E2E against a live backend
 is still pending. The B5.1 E2E flow was verified end-to-end in Chrome headless
 against a real backend with an isolated/disposable database migrated to
@@ -253,7 +268,7 @@ disposable database was removed afterwards.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend test/lint/build pass (244 tests, including
+December 2026 movements. Frontend test/lint/build pass (247 tests, including
 F5/budget-panel tests in `frontend/src/app/(app)/page.test.tsx`).
 
 F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline

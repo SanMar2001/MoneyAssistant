@@ -19,8 +19,8 @@ flowchart TD
     Client["HTTP client / API docs"]
     UI["Next.js app<br/>frontend/ (shell + auth + categories + movements + accounts/transfers + budgets + recurring + dashboard)"]
     API["FastAPI app<br/>backend/src/backend/main.py"]
-    Auth["Auth, user, category, movement, account, budget & recurring routers"]
-    Services["User, category, movement, account, budget & recurring services"]
+    Auth["Auth, user, category, movement, account, budget, recurring & assistant routers"]
+    Services["User, category, movement, account, budget, recurring & assistant services"]
     ORM["SQLAlchemy async models"]
     DB[("PostgreSQL")]
     Migrations["Alembic"]
@@ -43,21 +43,25 @@ flowchart TD
     AuthZ["Authentication + owner authorization"]
     Domain["Financial domain services"]
     DB[("PostgreSQL")]
-    AI["Local inference service<br/>Ollama considered"]
+    AI["Local OpenAI-compatible inference<br/>(ADR-0010; backend-only)"]
     Agent["Assistant orchestration / tool registry"]
     Tools["Explicit typed tools"]
 
     UI --> API
     API --> AuthZ --> Domain --> DB
-    UI --> API
-    UI --> Agent
+    API --> Agent
     Agent --> AI
     AI --> Agent
     Agent --> Tools
     Tools --> Domain
 ```
 
-The future assistant may be deployed as a backend orchestration component or a separately isolated service. Do not decide this by adding ad hoc model calls inside route handlers. Evaluate deployment, observability, tool permissions, latency, and failure isolation first.
+The assistant runs inside the backend orchestration boundary
+(`backend/src/backend/ai/` plus `services/assistant_service.py`), not as direct
+model calls in CRUD routes or from the browser. ADR-0010 sets the runtime,
+allowlist, failure isolation and confirmation policy; B7 backend is implemented
+(read-only tools plus persisted single-use pending mutation confirmation), while
+the F6 UI remains pending.
 
 ## 3. Repository structure
 
@@ -76,6 +80,7 @@ MoneyAssistant/
 │   │   └── versions/
 │   └── src/backend/
 │       ├── main.py
+│       ├── ai/               # OpenAI-compatible client + typed tool registry
 │       ├── api/              # HTTP routers and dependencies
 │       ├── core/             # settings, DB, security, roles
 │       ├── exceptions/
@@ -101,12 +106,23 @@ HTTP boundary:
 - Do not embed multi-step business rules or direct model inference here.
 
 Current routers: `auth.py`, `users.py`, `categories.py`, `accounts.py`,
-`movements.py`, `budgets.py`, `recurring_movements.py`.
+`movements.py`, `budgets.py`, `recurring_movements.py`, `assistant.py`.
 Category, account, movement, budget and recurring-template routes (movement
 delete is soft; recurring deactivation may soft-delete the template) are scoped
 to the authenticated owner. Create/update routes validate request bodies with
 Pydantic; ownership and money rules stay in the services. Recurring templates
 also expose the explicit `POST /recurring-movements/generate` action.
+
+`POST /assistant/chat` requires authentication and forwards only user/assistant
+conversation messages to `assistant_service`; system prompts, tool definitions
+and tool results are assembled server-side. It returns `{reply}` and, when the
+model proposed a mutation, a `pending_action` with its normalized arguments,
+summary and expiry. `POST /assistant/actions/{action_id}/confirm` requires
+authentication, loads the owner-bound pending action with a row lock, revalidates
+expiry/single-use/domain rules and executes the mutation atomically. Assistant
+failures return typed errors (503 unavailable/not configured, 504 timeout, 502
+malformed model output or exhausted tool rounds, 404 foreign/unknown action, 409
+already confirmed, 410 expired).
 
 ### `api/dependencies.py`
 
@@ -122,6 +138,10 @@ Contains bearer-token parsing, current-user resolution, and role-check dependenc
 Configuration expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`
 (allowlist: `HS256`/`HS384`/`HS512`), `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`,
 `DB_ECHO` (default `false`), and `CORS_ORIGINS` (JSON array; local dev defaults).
+Optional assistant settings: `AI_BASE_URL` / `AI_MODEL` (local
+OpenAI-compatible runtime; unset ⇒ 503 on `/assistant/chat`),
+`AI_TIMEOUT_SECONDS` (default 60), `AI_MAX_TOOL_ROUNDS` (default 4) and
+`AI_PENDING_ACTION_TTL_SECONDS` (default 600).
 Token encode and decode both use `JWT_ALGORITHM`.
 
 ### `models/`
@@ -135,6 +155,8 @@ Current models:
 - `Movement`
 - `Budget`
 - `RecurringMovement`
+- `AssistantPendingAction` (owner-bound normalized tool arguments, expiry and
+  single-use consumption marker; migration `e5b1d9c3a742`)
 
 Ownership, category scoping, money representation, event dates, and soft-delete
 are implemented in the ORM and applied by Alembic revisions `798da5c8dae3` and
@@ -190,7 +212,21 @@ occurrences through `min(end_date, today)` using a unique
 `ON CONFLICT DO NOTHING` so repeated or concurrent requests never duplicate an
 occurrence. Soft-deleted or edited generated movements stay materialized and
 are not recreated; active templates block category/account deletion with 409.
-Keep transaction boundaries and domain validation explicit.
+`assistant_service.py` builds the system context (including the current server
+month), runs the bounded model/tool loop against the local OpenAI-compatible
+runtime, and keeps the tool allowlist in `ai/tools.py`: read-only
+`get_monthly_summary`, `get_categories`, `get_accounts`, `get_budgets` and
+`list_movements` call owner-scoped services with Pydantic arguments
+(`extra="forbid"`) and serialize exact money/date strings; `create_movement` is a
+mutation tool that only validates/canonicalizes arguments and returns a proposed
+pending action (no movement write during chat). Pending actions are persisted
+only when the chat finishes successfully, bound to the authenticated owner with
+`expires_at`. `confirm_action` locks the row, rejects foreign/consumed/expired
+actions, marks consumption in the same transaction as the service mutation,
+rolls back on domain failure and revalidates ownership through the service.
+Unknown tools or invalid arguments become tool errors returned to the model
+without executing anything. Keep transaction boundaries and domain validation
+explicit.
 
 ### `exceptions/`
 
@@ -221,6 +257,9 @@ Migration chain currently includes:
    `scheduled_occurrence_date` with composite owner FK, shape CHECK and unique
    occurrence constraint, plus `uq_categories_id_user_id`; guarded downgrade
    when budget/recurring data exists)
+8. `e5b1d9c3a742_add_assistant_pending_actions` (B7
+   `assistant_pending_actions` with owner FK, JSONB object CHECK, owner index
+   and guarded downgrade when pending actions exist)
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 
@@ -317,22 +356,46 @@ Accepted decisions:
 
 Still open:
 
-- **AI orchestration/runtime and backup/export boundaries** (see below and status.md).
+- **Backup/export and privacy boundaries** (see below and status.md).
 
 Avoid prematurely adding complex abstractions, but do not let a simplistic schema silently constrain correctness.
 
-## 8. AI integration boundary (planned)
+## 8. AI integration boundary
 
-Potential local model runtime: Ollama, with Qwen 3.5 9B previously considered. No runtime integration exists in this repository yet.
+[ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md)
+(accepted 2026-12-22) fixes the runtime and orchestration boundary. B7 backend is
+implemented and covered by mocked tests; the full B7 flow was E2E-verified over
+HTTP against the real local runtime with a disposable isolated database; F6 UI
+remains pending.
 
-Recommended conceptual flow:
-1. User sends a natural-language request.
-2. Assistant layer interprets intent and selects a declared tool, if appropriate.
-3. Tool arguments are validated using typed schemas.
-4. Backend verifies user identity, ownership, permissions, and domain invariants.
-5. A service performs the operation and commits it.
-6. The assistant receives only the minimum result needed to formulate a response.
-7. Mutating or ambiguous actions should require explicit confirmation, with idempotency safeguards where applicable.
+- Runtime: a local OpenAI-compatible HTTP server configured only in the backend
+  through `AI_BASE_URL`, `AI_MODEL`, `AI_TIMEOUT_SECONDS`,
+  `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (for example Atomic
+  Chat/llama.cpp with Qwen 3.5). The browser never calls the model; `httpx` is
+  the existing client dependency.
+- Flow: an authenticated `POST /assistant/chat` supplies prior user/assistant
+  messages; the backend injects the system context (current server date/month),
+  calls the model, validates tool arguments with typed Pydantic schemas backed
+  by services, executes read-only tools as the authenticated owner, feeds results
+  back to the model within a bounded number of rounds, and returns the final
+  reply plus an optional pending action. Mutations only flow through a separate
+  explicit confirmation.
+- Tools: explicit allowlist registry in `backend/src/backend/ai/tools.py`:
+  read-only `get_monthly_summary`, `get_categories`, `get_accounts`,
+  `get_budgets`, `list_movements` and mutation `create_movement` (proposal only).
+  Money is returned as exact decimal strings. The model never receives
+  credentials, never runs SQL/shell/arbitrary code, and unvalidated arguments or
+  unknown tools are rejected without execution.
+- Mutations: `create_movement` builds a normalized pending action persisted in
+  `assistant_pending_actions` (owner-bound, expiring, single-use) only after the
+  chat turn succeeds; `POST /assistant/actions/{id}/confirm` requires auth,
+  locks the row, rejects foreign/expired/consumed actions, and executes the
+  existing service inside the same transaction as the consumption marker so
+  replays cannot duplicate writes and domain failures roll back.
+- Failure isolation: runtime unavailability/HTTP errors → 503, timeout → 504,
+  malformed model/tool output or exhausted tool rounds → 502; no domain writes
+  occur during failed assistant calls. Prompt injection, hallucinated tools and
+  invalid arguments are treated as normal failure modes.
 
 The model must not:
 - Receive database credentials.
@@ -341,8 +404,6 @@ The model must not:
 - decide authorization;
 - fabricate balances or transaction results;
 - perform a mutation solely because prompt text says it is authorized.
-
-Treat prompt injection, malformed tool arguments, hallucinated tool names, model timeouts, and local inference unavailability as normal failure modes.
 
 ## 9. Frontend
 
@@ -395,8 +456,16 @@ F2 adds the app shell and the base design system (ADR-0005):
   `type="button"`), `TextField` (label/hint/error wiring), and
   `LoadingState`/`EmptyState`/`ErrorState` live regions. The login form reuses
   `TextField` and `Button`.
-- Tailwind defaults only; no component library, token layer or theme toggle.
-  `EmptyState` is consumed by F3.
+- Design tokens (light/dark), a self-hosted font and presentational assistant
+  components live in `globals.css` and `src/components/`
+  ([guide](design-system.md), [ADR-0012](decisions/0012-design-system.md),
+  implemented in the working tree, decision still proposed). No component library.
+  `ThemeSelector` stores the display theme in the non-sensitive `ma_theme` cookie;
+  the root layout reads it to render `data-theme` without a flash.
+- The UI is available in Spanish (default) and English (ADR-0011 amendment,
+  2026-12-23). Copy lives in `src/lib/i18n/es.ts` and `en.ts`; `LanguageSelector`
+  stores the choice in the non-sensitive `ma_locale` cookie, which the server reads to
+  render the texts and `<html lang>`. Routes have no locale prefix.
 
 F3 adds categories (2026-12-14):
 
@@ -544,8 +613,7 @@ F7 hardens the frontend (2026-12-17):
   `ErrorState` and a retry action, logging the error; `src/app/not-found.tsx`
   renders a consistent 404. Server pages keep explicit 401/403/network/timeout
   handling, and `/api/accounts` maps upstream errors like the other handlers.
-- Accessibility audit is recorded in [a11y-audit.md](a11y-audit.md); the
-  Spanish dashboard marks its `<main lang="es">`.
+- Accessibility audit is recorded in [a11y-audit.md](a11y-audit.md).
 - Frontend CI (`.github/workflows/ci.yml`, Node 20) runs lint, tests and build;
   `frontend/.nvmrc` and `engines.node` pin Node `>=20`.
 
@@ -553,7 +621,7 @@ Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
 - Budgets, recurring movements and selected-month dashboard budget progress (B6/ADR-0009) implemented in backend/API and frontend with automated tests; manual browser E2E pending.
 - Hardening (F7) implemented; baseline CSP keeps `'unsafe-inline'` until a per-request nonce strategy is added.
-- Assistant UI (F6/B7) not implemented; local Ollama/Qwen integration remains planned.
+- Assistant UI (F6) not implemented; B7 backend is complete (read-only tools plus persisted single-use mutation confirmation, migration `e5b1d9c3a742`). The full B7 HTTP flow was verified with the real local Qwen 3.5 runtime and an isolated disposable database (16 model requests covering all read tools, proposal/confirmation, foreign owner, replay, expiry and domain revalidation; 2026-12-22), in addition to mocked automated tests.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
@@ -565,7 +633,7 @@ place JWT secrets, DB credentials, or model-provider secrets in the client bundl
 - Root `.env`: Compose interpolation for PostgreSQL container.
 - `backend/.env`: backend Pydantic settings when working directory is `backend/`.
 - Sanitized templates: root `.env.example`, `backend/.env.example` and `frontend/.env.example` (never commit real secrets).
-- Backend settings include `DB_ECHO` (default `false`) and `CORS_ORIGINS` (JSON array).
+- Backend settings include `DB_ECHO` (default `false`), `CORS_ORIGINS` (JSON array) and optional local assistant settings `AI_BASE_URL`/`AI_MODEL` (OpenAI-compatible runtime), `AI_TIMEOUT_SECONDS`, `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (see `backend/.env.example`).
 - Frontend server-only settings: `API_BASE_URL` (default example `http://127.0.0.1:8000`); copy `frontend/.env.example` to `frontend/.env.local` for local runs.
 - Bootstrap the first admin from `backend/`:
   `uv run python -m backend.cli.bootstrap_admin --email admin@example.com`
@@ -589,10 +657,11 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
 - [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
+- [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI pending).
+- [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (proposed 2026-12-23).
 
 Still to record when decided:
 
-- AI orchestration location, model runtime, tool schema, and confirmation policy.
 - Data backup/export and privacy boundaries.
 
 Each ADR should include context, decision, alternatives, consequences, and date/status.

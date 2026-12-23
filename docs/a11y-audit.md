@@ -13,16 +13,15 @@
 - Confirmaciones de borrado en dos pasos con botones etiquetados; botones repetidos por fila con `aria-label` que incluye categoría/monto/fecha.
 - Estados de carga con `role="status"` y `aria-busy="true"`.
 - Navegación mensual del dashboard con enlaces `rel="prev"`/`rel="next"`, `aria-label` descriptivo y `aria-live="polite"` en el mes visible.
-- Contenido en español del dashboard marcado con `lang="es"` (`/`), dentro de `<html lang="en">`.
+- `<html lang>` sigue el idioma elegido, español o inglés (desde el 2026-12-23).
 
 ## Corregido en F7
 
-- `<main>` del dashboard ahora declara `lang="es"` para lectores de pantalla (WCAG 3.1.2).
+- `<main>` del dashboard pasó a declarar `lang="es"` para lectores de pantalla (WCAG 3.1.2).
 - Errores inesperados de página tienen frontera propia (`(app)/error.tsx`) con estado `role="alert"` y botón de reintento.
 - Página 404 consistente con `Page` + `EmptyState` y enlace al dashboard.
 
 ## Pendiente / limitaciones conocidas
 
-- Copy mixto inglés/español en la app (shell, categorías y movimientos en inglés; dashboard en español). Unificar idioma es decisión de producto.
 - Contraste y recorrido con lector de pantalla real no auditados con herramienta; revisión manual y verificación visual previa (F2–F5) a 375px.
 - CSP usa `'unsafe-inline'` para los scripts inline de Next.js; nonce por petición queda como endurecimiento futuro.
