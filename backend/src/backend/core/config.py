@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     ai_base_url: str | None = None
     ai_model: str | None = None
     ai_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    # Whole chat turn. Capped so the frontend chat timeout (130 s) stays above it.
+    ai_turn_timeout_seconds: float = Field(default=120.0, gt=0, le=120)
     ai_max_tool_rounds: int = Field(default=4, ge=1, le=10)
     ai_pending_action_ttl_seconds: int = Field(default=600, ge=1, le=3600)
 

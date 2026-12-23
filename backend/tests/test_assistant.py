@@ -1,11 +1,12 @@
+import asyncio
 import json
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
-from backend.ai import llm_client
+from backend.ai import llm_client, tools
 from backend.core.config import settings
 from backend.exceptions.assistant import (
     AssistantProtocolError,
@@ -1018,6 +1019,59 @@ async def test_failed_chat_does_not_persist_pending_action(
         headers=headers,
     )
     assert response.status_code == 502
+    count = await db_session.scalar(
+        select(func.count()).select_from(AssistantPendingAction)
+    )
+    assert count == 0
+    assert (await client.get("/movements/", headers=headers)).json()["body"] == []
+
+
+@pytest.mark.parametrize("slow_step", ["model", "query"])
+async def test_turn_timeout_returns_504_without_pending_action(
+    client, db_session, create_user_fixture, auth_headers, monkeypatch, slow_step
+):
+    await create_user_fixture(email="alice@example.com")
+    headers = await auth_headers("alice@example.com")
+    category = await _create_category(client, headers, "Food")
+    account_id = await _first_account_id(client, headers)
+    proposal = _assistant_tool_call(
+        "create_movement",
+        json.dumps(
+            {
+                "type": "expense",
+                "amount": "10.00",
+                "category_id": category["id"],
+                "account_id": account_id,
+                "occurred_at": "2026-12-22",
+            }
+        ),
+    )
+    seen: list[list[dict]] = []
+
+    async def fake_llm(messages, _tools):
+        seen.append(list(messages))
+        if len(seen) == 1:
+            return proposal
+        if slow_step == "model":
+            await asyncio.sleep(30)
+        return _assistant_tool_call("get_budgets", call_id="call_2")
+
+    async def slow_list_budgets(db, _user_id):
+        await db.execute(text("SELECT pg_sleep(30)"))
+
+    monkeypatch.setattr(llm_client, "create_chat_completion", fake_llm)
+    monkeypatch.setattr(tools.budget_service, "list_budgets", slow_list_budgets)
+    monkeypatch.setattr(settings, "ai_turn_timeout_seconds", 1.0)
+
+    response = await client.post(
+        "/assistant/chat",
+        json={"messages": [{"role": "user", "content": "Gaste 10"}]},
+        headers=headers,
+    )
+
+    assert response.status_code == 504, response.text
+    # The action had already been proposed inside this turn.
+    assert "pending_confirmation" in seen[1][-1]["content"]
     count = await db_session.scalar(
         select(func.count()).select_from(AssistantPendingAction)
     )

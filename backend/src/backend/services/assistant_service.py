@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, date, datetime
 from typing import Any
@@ -10,6 +11,7 @@ from backend.ai import llm_client, tools
 from backend.core.config import settings
 from backend.exceptions.assistant import (
     AssistantProtocolError,
+    AssistantTimeoutError,
     PendingActionAlreadyConsumedError,
     PendingActionExpiredError,
     PendingActionNotFoundError,
@@ -81,13 +83,12 @@ def _parse_model_message(
     return content, tool_calls
 
 
-async def chat(
+async def _run_turn(
     db: AsyncSession,
     user_id: UUID,
     request: AssistantChatRequest,
-    *,
-    today: date | None = None,
-) -> AssistantChatResponse:
+    today: date | None,
+) -> tuple[str, tools.ProposedAction | None]:
     current_date = today or date.today()  # noqa: DTZ011 - match movement occurred_at default.
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": build_system_prompt(current_date)},
@@ -105,27 +106,7 @@ async def chat(
         if not tool_calls:
             if not content.strip():
                 raise AssistantProtocolError
-            reply = content.strip()
-            proposal = None
-            if pending is not None:
-                db.add(
-                    AssistantPendingAction(
-                        id=pending.id,
-                        user_id=user_id,
-                        tool_name=pending.action,
-                        arguments=pending.arguments,
-                        expires_at=pending.expires_at,
-                    )
-                )
-                await db.commit()
-                proposal = AssistantPendingActionProposal(
-                    id=pending.id,
-                    action=pending.action,
-                    arguments=pending.arguments,
-                    summary=pending.summary,
-                    expires_at=pending.expires_at,
-                )
-            return AssistantChatResponse(reply=reply, pending_action=proposal)
+            return content.strip(), pending
 
         if tool_rounds >= settings.ai_max_tool_rounds:
             raise AssistantProtocolError
@@ -163,6 +144,45 @@ async def chat(
                     "content": json.dumps(result, ensure_ascii=False),
                 }
             )
+
+
+async def chat(
+    db: AsyncSession,
+    user_id: UUID,
+    request: AssistantChatRequest,
+    *,
+    today: date | None = None,
+) -> AssistantChatResponse:
+    try:
+        async with asyncio.timeout(settings.ai_turn_timeout_seconds):
+            reply, pending = await _run_turn(db, user_id, request, today)
+    except TimeoutError as exc:
+        # A query cancelled mid-flight leaves the session needing a rollback.
+        await db.rollback()
+        raise AssistantTimeoutError from exc
+
+    # Persist outside the deadline: a commit cancelled midway could leave the
+    # action saved behind a 504.
+    proposal = None
+    if pending is not None:
+        db.add(
+            AssistantPendingAction(
+                id=pending.id,
+                user_id=user_id,
+                tool_name=pending.action,
+                arguments=pending.arguments,
+                expires_at=pending.expires_at,
+            )
+        )
+        await db.commit()
+        proposal = AssistantPendingActionProposal(
+            id=pending.id,
+            action=pending.action,
+            arguments=pending.arguments,
+            summary=pending.summary,
+            expires_at=pending.expires_at,
+        )
+    return AssistantChatResponse(reply=reply, pending_action=proposal)
 
 
 async def confirm_action(

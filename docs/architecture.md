@@ -122,7 +122,11 @@ authentication, loads the owner-bound pending action with a row lock, revalidate
 expiry/single-use/domain rules and executes the mutation atomically. Assistant
 failures return typed errors (503 unavailable/not configured, 504 timeout, 502
 malformed model output or exhausted tool rounds, 404 foreign/unknown action, 409
-already confirmed, 410 expired).
+already confirmed, 410 expired). Besides the per-model-call timeout, the whole
+chat turn (model calls and tool queries) is bounded by
+`AI_TURN_TIMEOUT_SECONDS`: exceeding it returns 504, rolls the session back and
+saves no pending action. The action is persisted only after the turn finishes,
+outside that deadline, so a 504 never coexists with a saved action.
 
 ### `api/dependencies.py`
 
@@ -140,8 +144,10 @@ Configuration expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`
 `DB_ECHO` (default `false`), and `CORS_ORIGINS` (JSON array; local dev defaults).
 Optional assistant settings: `AI_BASE_URL` / `AI_MODEL` (local
 OpenAI-compatible runtime; unset ⇒ 503 on `/assistant/chat`),
-`AI_TIMEOUT_SECONDS` (default 60), `AI_MAX_TOOL_ROUNDS` (default 4) and
-`AI_PENDING_ACTION_TTL_SECONDS` (default 600).
+`AI_TIMEOUT_SECONDS` (per model call, default 60),
+`AI_TURN_TIMEOUT_SECONDS` (whole chat turn, default and maximum 120),
+`AI_MAX_TOOL_ROUNDS` (default 4) and `AI_PENDING_ACTION_TTL_SECONDS`
+(default 600).
 Token encode and decode both use `JWT_ALGORITHM`.
 
 ### `models/`
@@ -370,7 +376,7 @@ remains pending.
 
 - Runtime: a local OpenAI-compatible HTTP server configured only in the backend
   through `AI_BASE_URL`, `AI_MODEL`, `AI_TIMEOUT_SECONDS`,
-  `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (for example Atomic
+  `AI_TURN_TIMEOUT_SECONDS`, `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (for example Atomic
   Chat/llama.cpp with Qwen 3.5). The browser never calls the model; `httpx` is
   the existing client dependency.
 - Flow: an authenticated `POST /assistant/chat` supplies prior user/assistant
@@ -392,7 +398,8 @@ remains pending.
   locks the row, rejects foreign/expired/consumed actions, and executes the
   existing service inside the same transaction as the consumption marker so
   replays cannot duplicate writes and domain failures roll back.
-- Failure isolation: runtime unavailability/HTTP errors → 503, timeout → 504,
+- Failure isolation: runtime unavailability/HTTP errors → 503, model-call or
+  whole-turn timeout → 504,
   malformed model/tool output or exhausted tool rounds → 502; no domain writes
   occur during failed assistant calls. Prompt injection, hallucinated tools and
   invalid arguments are treated as normal failure modes.
@@ -428,7 +435,9 @@ and is implemented in F1:
   monthly history), `/movements` (including transfers), `/budgets` and
   `/recurring-movements` (templates and explicit generation). It maps 401/403 to
   distinct typed errors, preserves backend error detail for conflict mapping,
-  and reports timeout/network failures explicitly.
+  and reports timeout/network failures explicitly. Calls time out after 10 s,
+  except `sendAssistantMessage` (130 s, above the backend turn limit); its
+  Route Handler and screen belong to F6.
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
   `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
@@ -636,7 +645,7 @@ place JWT secrets, DB credentials, or model-provider secrets in the client bundl
 - Root `.env`: Compose interpolation for PostgreSQL container.
 - `backend/.env`: backend Pydantic settings when working directory is `backend/`.
 - Sanitized templates: root `.env.example`, `backend/.env.example` and `frontend/.env.example` (never commit real secrets).
-- Backend settings include `DB_ECHO` (default `false`), `CORS_ORIGINS` (JSON array) and optional local assistant settings `AI_BASE_URL`/`AI_MODEL` (OpenAI-compatible runtime), `AI_TIMEOUT_SECONDS`, `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (see `backend/.env.example`).
+- Backend settings include `DB_ECHO` (default `false`), `CORS_ORIGINS` (JSON array) and optional local assistant settings `AI_BASE_URL`/`AI_MODEL` (OpenAI-compatible runtime), `AI_TIMEOUT_SECONDS`, `AI_TURN_TIMEOUT_SECONDS`, `AI_MAX_TOOL_ROUNDS` and `AI_PENDING_ACTION_TTL_SECONDS` (see `backend/.env.example`).
 - Frontend server-only settings: `API_BASE_URL` (default example `http://127.0.0.1:8000`); copy `frontend/.env.example` to `frontend/.env.local` for local runs.
 - Bootstrap the first admin from `backend/`:
   `uv run python -m backend.cli.bootstrap_admin --email admin@example.com`

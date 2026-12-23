@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as client from "./client";
 import {
   ApiError,
   createAccount,
@@ -21,6 +22,7 @@ import {
   listMovements,
   listRecurringMovements,
   login,
+  sendAssistantMessage,
   updateAccount,
   updateBudget,
   updateCategory,
@@ -43,6 +45,35 @@ describe("API client", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("gives only the assistant chat 130 s; every other call keeps 10 s", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(Response.json({ body: null })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const others = Object.entries(client).filter(
+      ([name]) => name !== "ApiError" && name !== "sendAssistantMessage",
+    );
+    expect(others.length).toBeGreaterThan(20);
+    for (const [name, call] of others) {
+      timeout.mockClear();
+      await (call as (...args: unknown[]) => Promise<unknown>)("token", "id", {});
+      expect(timeout.mock.calls, name).toEqual([[10_000]]);
+    }
+
+    timeout.mockClear();
+    await sendAssistantMessage("token", [{ role: "user", content: "Hola" }]);
+    expect(timeout.mock.calls).toEqual([[130_000]]);
+    const [url, init] = fetchMock.mock.lastCall as [string, RequestInit];
+    expect(url).toBe("http://api.test/assistant/chat");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(
+      JSON.stringify({ messages: [{ role: "user", content: "Hola" }] }),
+    );
   });
 
   it("sends the bearer token and returns the profile body", async () => {

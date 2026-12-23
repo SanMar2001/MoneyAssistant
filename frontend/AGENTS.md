@@ -56,7 +56,8 @@ executing them.
   Use a server-only env var for the backend URL (never `NEXT_PUBLIC_*`).
 - Current layout: `src/lib/api/client.ts` (typed backend calls, including
   accounts with balances/history, categories, movements/transfers, budgets and
-  recurring movements/generation),
+  recurring movements/generation and `sendAssistantMessage`; calls time out at
+  10 s, the assistant chat at 130 s),
   `src/lib/api/account-route.ts`, `src/lib/api/movement-route.ts`,
   `src/lib/api/budget-route.ts` and `src/lib/api/recurring-route.ts` (shared
   route validation/error mapping), `src/lib/api/browser.ts` (same-origin `fetch`

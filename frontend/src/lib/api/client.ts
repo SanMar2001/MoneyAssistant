@@ -4,6 +4,8 @@ import type {
   ApiResponse,
   Account,
   AccountBalanceHistory,
+  AssistantChatResponse,
+  AssistantMessage,
   Budget,
   BudgetInput,
   BudgetUpdateInput,
@@ -20,6 +22,9 @@ import type {
 } from "./types";
 
 const REQUEST_TIMEOUT_MS = 10_000;
+// Above the backend's total turn limit (AI_TURN_TIMEOUT_SECONDS, at most 120 s),
+// so the backend answers first.
+const ASSISTANT_CHAT_TIMEOUT_MS = 130_000;
 
 export type ApiErrorKind =
   | "unauthorized"
@@ -77,6 +82,7 @@ interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   token?: string;
+  timeoutMs?: number;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -96,7 +102,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
     if (error instanceof Error && error.name === "TimeoutError") {
@@ -408,6 +414,22 @@ export async function generateRecurringMovements(
   const response = await request<ApiResponse<RecurringGenerationResult>>(
     "/recurring-movements/generate",
     { method: "POST", token },
+  );
+  return response.body;
+}
+
+export async function sendAssistantMessage(
+  token: string,
+  messages: AssistantMessage[],
+): Promise<AssistantChatResponse> {
+  const response = await request<ApiResponse<AssistantChatResponse>>(
+    "/assistant/chat",
+    {
+      method: "POST",
+      body: { messages },
+      token,
+      timeoutMs: ASSISTANT_CHAT_TIMEOUT_MS,
+    },
   );
   return response.body;
 }

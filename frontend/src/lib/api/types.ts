@@ -151,3 +151,20 @@ export interface LoginResponse {
   access_token: string;
   token_type: string;
 }
+
+export interface AssistantMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AssistantChatResponse {
+  reply: string;
+  // The backend omits the field when nothing was proposed.
+  pending_action?: {
+    id: string;
+    action: string;
+    arguments: Record<string, unknown>;
+    summary: string;
+    expires_at: string;
+  };
+}
