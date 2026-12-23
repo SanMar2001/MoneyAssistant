@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,11 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+    ai_base_url: str | None = None
+    ai_model: str | None = None
+    ai_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    ai_max_tool_rounds: int = Field(default=4, ge=1, le=10)
+    ai_pending_action_ttl_seconds: int = Field(default=600, ge=1, le=3600)
 
     model_config = SettingsConfigDict(
         env_file=".env",

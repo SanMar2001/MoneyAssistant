@@ -14,6 +14,7 @@ EXPECTED_TABLES = {
     "accounts",
     "budgets",
     "recurring_movements",
+    "assistant_pending_actions",
 }
 
 
@@ -531,3 +532,68 @@ def test_budgets_recurring_migration_constraints_and_downgrade(
 
     reupgraded = run_alembic(["upgrade", "head"], database_url)
     assert reupgraded.returncode == 0, reupgraded.stderr
+
+
+def test_assistant_pending_actions_migration_constraints_and_downgrade(
+    create_temp_database, run_alembic
+):
+    database_url = create_temp_database()
+    previous = run_alembic(["upgrade", "c4a8e2f19b70"], database_url)
+    assert previous.returncode == 0, previous.stderr
+
+    user_id = uuid4()
+    parsed = make_url(database_url)
+    connect_kwargs = {
+        "host": parsed.host,
+        "port": parsed.port,
+        "user": parsed.username,
+        "password": parsed.password,
+        "dbname": parsed.database,
+    }
+    with psycopg.connect(**connect_kwargs, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO users (id,email,password_hash,role,created_at,active) "
+            "VALUES (%s,%s,%s,%s,now(),true)",
+            (user_id, "pending@example.com", "hash", "user"),
+        )
+
+    upgraded = run_alembic(["upgrade", "head"], database_url)
+    assert upgraded.returncode == 0, upgraded.stderr
+
+    insert_sql = (
+        "INSERT INTO assistant_pending_actions "
+        "(id,user_id,tool_name,arguments,created_at,expires_at) "
+        "VALUES (%s,%s,%s,%s::jsonb,now(),now()+interval '10 min')"
+    )
+    action_id = uuid4()
+    with psycopg.connect(**connect_kwargs, autocommit=True) as conn:
+        conn.execute(
+            insert_sql,
+            (action_id, user_id, "create_movement", '{"amount":"10.00"}'),
+        )
+        with pytest.raises(pg_errors.CheckViolation):
+            conn.execute(
+                insert_sql,
+                (uuid4(), user_id, "create_movement", '["not-object"]'),
+            )
+        with pytest.raises(pg_errors.ForeignKeyViolation):
+            conn.execute(
+                insert_sql,
+                (uuid4(), uuid4(), "create_movement", "{}"),
+            )
+
+    refused = run_alembic(["downgrade", "c4a8e2f19b70"], database_url)
+    assert refused.returncode != 0
+    assert "assistant pending actions exist" in refused.stderr
+
+    with psycopg.connect(**connect_kwargs, autocommit=True) as conn:
+        conn.execute(
+            "DELETE FROM assistant_pending_actions WHERE id=%s", (action_id,)
+        )
+    downgraded = run_alembic(["downgrade", "c4a8e2f19b70"], database_url)
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert "assistant_pending_actions" not in _tables(database_url)
+
+    reupgraded = run_alembic(["upgrade", "head"], database_url)
+    assert reupgraded.returncode == 0, reupgraded.stderr
+    assert "assistant_pending_actions" in _tables(database_url)

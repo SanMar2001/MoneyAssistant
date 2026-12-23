@@ -80,12 +80,15 @@ Before implementing transactions:
 - Validate positive/negative amount conventions consistently.
 - Add tests for rounding, totals, category ownership, and cross-user access.
 
-## AI tools (future)
+## AI tools
 
-- LLM calls belong in a dedicated integration/orchestration boundary, not inside CRUD routes.
+- LLM calls belong in the dedicated `ai/` orchestration boundary plus
+  `services/assistant_service.py`, not inside CRUD routes.
 - Expose a small allowlist of typed tool functions backed by services.
 - Revalidate actor identity, ownership, and permissions on every tool invocation.
-- Require confirmation for ambiguous/high-impact mutations.
+- Require explicit confirmation for mutations: `assistant_pending_actions` are
+  owner-bound, expiring, single-use and executed only via
+  `POST /assistant/actions/{id}/confirm` with revalidation in the transaction.
 - Do not execute model-generated SQL, shell commands, or arbitrary Python.
 - Handle model/runtime timeout and malformed outputs without compromising data integrity.
 
