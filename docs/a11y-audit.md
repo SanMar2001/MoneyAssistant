@@ -4,7 +4,7 @@
 **Alcance:** frontend Next.js (`/login`, `/`, `/categories`, `/movements`, shell privado y estados de carga/error/vacío).
 **Método:** revisión manual de código y tests RTL existentes; sin herramienta automatizada tipo axe (no se añadió dependencia).
 
-> **Desactualizada (2026-12-23):** no cubre el sistema de diseño actual, la interfaz bilingüe, el menú vigente, `/budgets`, `/recurring-movements`, `/accounts` ni `/assistant`. Falta una nueva auditoría.
+> **Desactualizada (2026-12-23):** no cubre el sistema de diseño actual, la interfaz bilingüe, el menú vigente, `/budgets`, `/recurring-movements`, `/accounts` ni `/assistant`. No se planea una nueva auditoría: es un proyecto personal y el propietario decidió que no es prioridad.
 
 ## Verificado
 
