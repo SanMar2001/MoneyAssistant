@@ -471,7 +471,7 @@ async def _get_budgets(
     period, _, _ = _month_bounds(args.period, today)
     categories = await category_service.list_categories(db, user_id)
     names = {category.id: category.name for category in categories}
-    budgets = await budget_service.list_budgets(db, user_id)
+    budgets = await budget_service.list_budgets(db, user_id, period)
     return {
         "period": period,
         "currency": "COP",
@@ -486,7 +486,6 @@ async def _get_budgets(
                 "remaining": format(budget.remaining, "f"),
             }
             for budget in budgets
-            if budget.period == period
         ],
     }
 

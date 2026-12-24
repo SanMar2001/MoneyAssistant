@@ -143,10 +143,17 @@ export const es = {
   },
   home: {
     title: "Resumen financiero",
-    description: "Ingresos, gastos y balance del mes seleccionado.",
+    description:
+      "Saldos de tus cuentas, y los ingresos, gastos y balance del mes seleccionado.",
     forbidden: "No tienes permiso para consultar este resumen (403).",
     loadFailed: "No se pudo cargar el resumen. Inténtalo de nuevo más tarde.",
     loadFailedTitle: "No se pudo cargar el resumen",
+    accounts: "Saldos actuales",
+    accountsHint: "Por cuenta, en COP. No dependen del mes elegido.",
+    accountsFailed:
+      "No se pudieron cargar los saldos. Inténtalo de nuevo más tarde.",
+    accountsFailedTitle: "No se pudieron cargar los saldos",
+    addMovement: "Registrar un movimiento",
     selectMonth: "Seleccionar mes",
     previousMonth: "Mes anterior",
     nextMonth: "Mes siguiente",
@@ -328,9 +335,9 @@ export const es = {
       "Lo gastado y lo restante se calculan con los gastos activos de esa categoría y ese mes. Los ingresos y las transferencias no cuentan.",
     add: "Agregar presupuesto",
     listHeading: "Tus presupuestos",
-    emptyTitle: "Aún no hay presupuestos",
+    emptyTitle: (month: string) => `No hay presupuestos en ${month}`,
     emptyDescription:
-      "Crea un presupuesto mensual arriba para seguir los gastos de una categoría.",
+      "Crea uno con el formulario de arriba para seguir los gastos de una categoría, o cambia de mes.",
     itemLabel: (category: string, month: string) => `${category} en ${month}`,
     budget: "Presupuesto",
     spent: "Gastado",

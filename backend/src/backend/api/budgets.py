@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_current_user
@@ -29,8 +29,11 @@ def _not_found() -> HTTPException:
 async def list_budgets_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
+    period: Annotated[
+        str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    ] = None,
 ):
-    budgets = await budget_service.list_budgets(db, current_user.id)
+    budgets = await budget_service.list_budgets(db, current_user.id, period)
     return {"status": status.HTTP_200_OK, "body": budgets}
 
 

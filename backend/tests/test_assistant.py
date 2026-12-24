@@ -1059,7 +1059,7 @@ async def test_turn_timeout_returns_504_without_pending_action(
             await asyncio.sleep(30)
         return _assistant_tool_call("get_budgets", call_id="call_2")
 
-    async def slow_list_budgets(db, _user_id):
+    async def slow_list_budgets(db, _user_id, _period):
         await db.execute(text("SELECT pg_sleep(30)"))
 
     monkeypatch.setattr(llm_client, "create_chat_completion", fake_llm)

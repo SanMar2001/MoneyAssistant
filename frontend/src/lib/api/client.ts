@@ -350,8 +350,15 @@ export async function deleteMovement(
   );
 }
 
-export async function listBudgets(token: string): Promise<Budget[]> {
-  const response = await request<ApiResponse<Budget[]>>("/budgets/", { token });
+export async function listBudgets(
+  token: string,
+  period: string,
+): Promise<Budget[]> {
+  const query = new URLSearchParams({ period });
+  const response = await request<ApiResponse<Budget[]>>(
+    `/budgets/?${query.toString()}`,
+    { token },
+  );
   return response.body;
 }
 

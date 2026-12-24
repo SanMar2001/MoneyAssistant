@@ -7,8 +7,14 @@ import { MonthNav } from "@/components/month-nav";
 import { MovementIcon } from "@/components/money";
 import { Page } from "@/components/page";
 import { EmptyState, ErrorState } from "@/components/states";
-import { ApiError, getMovementSummary, listBudgets, listCategories } from "@/lib/api/client";
-import type { Budget, Category, MovementSummary } from "@/lib/api/types";
+import {
+  ApiError,
+  getMovementSummary,
+  listAccounts,
+  listBudgets,
+  listCategories,
+} from "@/lib/api/client";
+import type { MovementSummary } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatMonth, formatMonthTitle } from "@/lib/dates";
 import { formatCop } from "@/lib/format";
@@ -46,6 +52,21 @@ function SummaryError({ error, t }: { error: ApiError; t: Messages }) {
       <ErrorState description={description} title={t.home.loadFailedTitle} />
     </Page>
   );
+}
+
+// Text for a section that failed on its own; the rest of the page still renders.
+function sectionError(error: unknown, t: Messages, failed: string): string {
+  if (!(error instanceof ApiError)) {
+    throw error;
+  }
+  if (error.kind === "unauthorized") {
+    redirect("/api/session/expired");
+  }
+  return error.kind === "timeout"
+    ? t.common.loadTimeout
+    : error.kind === "network"
+      ? t.common.loadNetwork
+      : failed;
 }
 
 function Metric({
@@ -150,34 +171,21 @@ export default async function Home({
     throw error;
   }
 
-  let budgets: Budget[] = [];
-  let categories: Category[] = [];
-  let budgetError: string | null = null;
-  try {
-    [budgets, categories] = await Promise.all([
-      listBudgets(token),
+  // Each one is its data or, if it failed, the error text for its section.
+  const [accounts, budgetData] = await Promise.all([
+    listAccounts(token).catch((error) =>
+      sectionError(error, t, t.home.accountsFailed),
+    ),
+    Promise.all([
+      listBudgets(token, selectedMonth),
       listCategories(token),
-    ]);
-  } catch (error) {
-    if (error instanceof ApiError) {
-      if (error.kind === "unauthorized") {
-        redirect("/api/session/expired");
-      }
-      budgetError =
-        error.kind === "timeout"
-          ? t.common.loadTimeout
-          : error.kind === "network"
-            ? t.common.loadNetwork
-            : t.home.budgetsFailed;
-    } else {
-      throw error;
-    }
-  }
+    ]).catch((error) => sectionError(error, t, t.home.budgetsFailed)),
+  ]);
+  const budgetError = typeof budgetData === "string" ? budgetData : null;
+  const [budgets, categories] =
+    typeof budgetData === "string" ? [[], []] : budgetData;
 
   const previousMetrics = previousMonthMetrics(previousSummary);
-  const monthBudgets = budgets.filter(
-    (budget) => budget.period === selectedMonth,
-  );
   const categoryNames = new Map(
     categories.map((category) => [category.id, category.name]),
   );
@@ -194,6 +202,48 @@ export default async function Home({
       description={t.home.description}
       title={t.home.title}
     >
+      <section className="flex flex-col gap-3" aria-labelledby="accounts-title">
+        <div>
+          <h2 className="heading" id="accounts-title">
+            {t.home.accounts}
+          </h2>
+          <p className="heading text-muted">
+            {t.home.accountsHint}{" "}
+            <Link className="link" href="/accounts">
+              {t.common.manageAccounts}
+            </Link>
+            .
+          </p>
+        </div>
+        {typeof accounts === "string" ? (
+          <ErrorState
+            description={accounts}
+            title={t.home.accountsFailedTitle}
+          />
+        ) : accounts.length === 0 ? (
+          <p className="text-sm text-muted">{t.common.noAccountsTitle}.</p>
+        ) : (
+          <ul className="rows">
+            {accounts.map((account) => (
+              <li
+                className="flex flex-wrap items-baseline justify-between gap-x-4 py-3"
+                key={account.id}
+              >
+                <span className="min-w-0 wrap-anywhere">{account.name}</span>
+                <span className="ml-auto font-medium">
+                  <Amount value={account.balance} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>
+          <Link className="link" href="/movements">
+            {t.home.addMovement}
+          </Link>
+        </p>
+      </section>
+
       <MonthNav
         href={(month) => `/?month=${month}`}
         labels={t.home}
@@ -296,7 +346,7 @@ export default async function Home({
           </h2>
           <p className="heading text-muted">
             {t.home.budgetsHint}{" "}
-            <Link className="link" href="/budgets">
+            <Link className="link" href={`/budgets?month=${selectedMonth}`}>
               {t.home.manageBudgets}
             </Link>
             .
@@ -307,13 +357,13 @@ export default async function Home({
             description={budgetError}
             title={t.home.budgetsFailedTitle}
           />
-        ) : monthBudgets.length === 0 ? (
+        ) : budgets.length === 0 ? (
           <p className="text-sm text-muted">
             {t.home.noBudgets(formatMonth(selectedMonth, locale))}
           </p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
-            {monthBudgets.map((budget) => (
+            {budgets.map((budget) => (
               <li
                 className="panel flex flex-col gap-3"
                 key={budget.id}

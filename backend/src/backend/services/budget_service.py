@@ -94,12 +94,13 @@ async def create_budget(
 
 
 async def list_budgets(
-    db: AsyncSession, user_id: UUID
+    db: AsyncSession, user_id: UUID, period: str | None = None
 ) -> list[BudgetResponse]:
+    query = select(Budget).where(Budget.user_id == user_id)
+    if period is not None:
+        query = query.where(Budget.period == period)
     result = await db.execute(
-        select(Budget)
-        .where(Budget.user_id == user_id)
-        .order_by(Budget.period.desc(), Budget.category_id)
+        query.order_by(Budget.period.desc(), Budget.category_id)
     )
     budgets = list(result.scalars().all())
     spent = await _spent_by_key(db, user_id)

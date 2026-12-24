@@ -153,14 +153,15 @@ executing them.
   month and previous month. Month navigation uses a `month=YYYY-MM` query
   parameter; keep COP amounts as decimal strings and use backend aggregates as
   the financial source of truth. Show empty and failure states distinctly.
-- `/budgets` (B6/ADR-0009) reads owner-scoped budgets and categories server-side
+- `/budgets` (B6/ADR-0009) reads one month (`month=YYYY-MM`, ADR-0011) of
+  owner-scoped budgets, plus categories, server-side
   and shows backend-derived `spent`/`remaining` per category/month without local
   recalculation. Mutations go through `POST /api/budgets` and
   `PATCH`/`DELETE /api/budgets/[id]`; local validation covers UUIDs, `YYYY-MM`
   month, positive exact amounts (max two decimals), two-step delete
   confirmation, 409 duplicate mapping and 401 expiry redirect. `/` shows the
-  selected month's budgets from backend values and isolates budget load errors
-  from summary data.
+  selected month's budgets and every account's current balance from backend values
+  (never add balances up) and isolates each section's load errors from summary data.
 - `/recurring-movements` (B6/ADR-0009) reads templates, categories and accounts
   server-side; one form alternates create/edit, keeps `type` and `start_date`
   immutable on edit (PATCH omits them), sends blank optional description/end
