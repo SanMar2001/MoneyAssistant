@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.exceptions.account import AccountNotFoundError
@@ -139,13 +139,33 @@ async def create_movement(
 async def list_movements(
     db: AsyncSession,
     user_id: UUID,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    movement_type: MovementType | None = None,
+    category_id: UUID | None = None,
+    account_id: UUID | None = None,
 ) -> list[Movement]:
+    conditions = [Movement.user_id == user_id, Movement.deleted_at.is_(None)]
+    if date_from is not None:
+        conditions.append(Movement.occurred_at >= date_from)
+    if date_to is not None:
+        conditions.append(Movement.occurred_at <= date_to)
+    if movement_type is not None:
+        conditions.append(Movement.type == movement_type)
+    if category_id is not None:
+        conditions.append(Movement.category_id == category_id)
+    if account_id is not None:
+        # A transfer belongs to both of its accounts.
+        conditions.append(
+            or_(
+                Movement.account_id == account_id,
+                Movement.transfer_account_id == account_id,
+            )
+        )
+
     result = await db.execute(
         select(Movement)
-        .where(
-            Movement.user_id == user_id,
-            Movement.deleted_at.is_(None),
-        )
+        .where(*conditions)
         .order_by(Movement.occurred_at.desc(), Movement.created_at.desc())
     )
     return list(result.scalars().all())

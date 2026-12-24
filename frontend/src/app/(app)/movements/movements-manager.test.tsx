@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@/test/english";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, Category, Movement } from "@/lib/api/types";
@@ -83,16 +84,19 @@ function renderManager({
   accounts = [cash, bank],
   categories = [food, salary],
   movements = [expense, income],
+  filters = { month: "2026-12", type: "", categoryId: "", accountId: "", from: "", to: "" },
 }: {
   accounts?: Account[];
   categories?: Category[];
   movements?: Movement[];
+  filters?: ComponentProps<typeof MovementsManager>["filters"];
 } = {}) {
   render(
     <MovementsManager
       accounts={accounts}
       categories={categories}
       defaultDate={DEFAULT_DATE}
+      filters={filters}
       movements={movements}
     />,
   );
@@ -119,7 +123,7 @@ describe("MovementsManager", () => {
   it("shows a distinct empty state when there are no movements", () => {
     renderManager({ movements: [] });
 
-    expect(screen.getByText("No movements yet")).toBeInTheDocument();
+    expect(screen.getByText("No movements in December 2026")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add movement" })).toBeInTheDocument();
   });
 
@@ -416,27 +420,6 @@ describe("MovementsManager", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("filters transfers by type without matching category filters", () => {
-    renderManager({ movements: [expense, transfer] });
-
-    fireEvent.change(screen.getByLabelText("Filter by type"), {
-      target: { value: "transfer" },
-    });
-    expect(screen.getByText("Transfer · Efectivo → Bank")).toBeInTheDocument();
-    expect(screen.queryByText("Expense · Food")).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Filter by type"), {
-      target: { value: "" },
-    });
-    fireEvent.change(screen.getByLabelText("Filter by category"), {
-      target: { value: food.id },
-    });
-    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Transfer · Efectivo → Bank"),
-    ).not.toBeInTheDocument();
-  });
-
   it("edits a movement, focusing the first field", async () => {
     const fetchMock = vi
       .fn()
@@ -607,57 +590,42 @@ describe("MovementsManager", () => {
     );
   });
 
-  it("filters by type, category and inclusive dates", () => {
-    renderManager();
+  it("sends the filters through the URL and keeps them across months", () => {
+    renderManager({
+      filters: { month: "2026-12", type: "expense", categoryId: "", accountId: bank.id, from: "", to: "" },
+    });
 
-    fireEvent.change(screen.getByLabelText("Filter by type"), {
-      target: { value: "expense" },
-    });
-    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.queryByText("Income · Salary")).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Filter by type"), {
-      target: { value: "" },
-    });
-    fireEvent.change(screen.getByLabelText("Filter by category"), {
-      target: { value: food.id },
-    });
-    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.queryByText("Income · Salary")).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Filter by category"), {
-      target: { value: "" },
-    });
-    fireEvent.change(screen.getByLabelText("From date"), {
-      target: { value: "2026-12-14" },
-    });
-    expect(screen.queryByText("Expense · Food")).not.toBeInTheDocument();
-    expect(screen.getByText("Income · Salary")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("To date"), {
-      target: { value: "2026-12-10" },
-    });
-    fireEvent.change(screen.getByLabelText("From date"), {
-      target: { value: "2026-12-10" },
-    });
-    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.queryByText("Income · Salary")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by type")).toHaveValue("expense");
+    expect(screen.getByLabelText("Filter by account")).toHaveValue(bank.id);
+    expect(screen.getByRole("link", { name: /Previous month/ })).toHaveAttribute(
+      "href",
+      `/movements?month=2026-11&type=expense&account_id=${bank.id}`,
+    );
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+      "href",
+      "/movements?month=2026-12",
+    );
   });
 
-  it("distinguishes no filter results from an empty list and clears filters", () => {
-    renderManager();
-    fireEvent.change(screen.getByLabelText("From date"), {
-      target: { value: "2027-01-01" },
-    });
+  it("tells an empty month from filters without results", () => {
+    renderManager({ movements: [] });
+    expect(screen.getByText("No movements in December 2026")).toBeInTheDocument();
+    cleanup();
 
+    renderManager({
+      movements: [],
+      filters: { month: "2026-12", type: "income", categoryId: "", accountId: "", from: "", to: "" },
+    });
     expect(
       screen.getByText("No movements match these filters"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No movements yet")).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  it("marks movements generated by a recurring template", () => {
+    renderManager({
+      movements: [{ ...expense, recurring_movement_id: "rec-1" }],
+    });
 
-    expect(screen.getByText("Expense · Food")).toBeInTheDocument();
-    expect(screen.getByText("Income · Salary")).toBeInTheDocument();
+    expect(screen.getByText(/Recurring$/)).toBeInTheDocument();
   });
 });

@@ -267,10 +267,18 @@ export async function deleteCategory(
   );
 }
 
-export async function listMovements(token: string): Promise<Movement[]> {
-  const response = await request<ApiResponse<Movement[]>>("/movements/", {
-    token,
-  });
+// Query parameters of GET /movements/; empty values are left out.
+export async function listMovements(
+  token: string,
+  filters: Record<string, string> = {},
+): Promise<Movement[]> {
+  const query = new URLSearchParams(
+    Object.entries(filters).filter(([, value]) => value),
+  ).toString();
+  const response = await request<ApiResponse<Movement[]>>(
+    query ? `/movements/?${query}` : "/movements/",
+    { token },
+  );
   return response.body;
 }
 

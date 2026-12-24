@@ -85,7 +85,7 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 
 **Estado:** [ADR-0013](decisions/0013-password-change-and-admin-protection.md) implementado y verificado el 2026-12-24. Alcance reducido: cambiar la contraseña propia cerrando las demás sesiones, impedir desactivar al último admin y recuperar cuentas con un comando del servidor. La pantalla "Usuarios" queda fuera.
 
-**Siguiente:** quedan pendientes las fases 3 y 4 de [ADR-0011](decisions/0011-frontend-information-architecture.md).
+**Siguiente:** la fase 3 de [ADR-0011](decisions/0011-frontend-information-architecture.md) (movimientos por mes) se implementó y verificó en navegador el 2026-12-24; queda pendiente la fase 4.
 
 ## Secuencia sugerida
 

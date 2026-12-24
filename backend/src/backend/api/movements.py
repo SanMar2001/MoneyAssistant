@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_current_user
 from backend.core.database import get_db
+from backend.models.movement import MovementType
 from backend.models.user import User
 from backend.schemas.common import ApiResponse
 from backend.schemas.movement import (
@@ -18,6 +19,14 @@ from backend.schemas.movement import (
 from backend.services import movement_service
 
 router = APIRouter(prefix="/movements", tags=["movements"])
+
+
+def _ensure_date_order(date_from: date | None, date_to: date | None) -> None:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="date_from must be before or equal to date_to",
+        )
 
 
 @router.post(
@@ -44,8 +53,22 @@ async def create_movement_endpoint(
 async def list_movements_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+    movement_type: Annotated[MovementType | None, Query(alias="type")] = None,
+    category_id: Annotated[UUID | None, Query()] = None,
+    account_id: Annotated[UUID | None, Query()] = None,
 ):
-    movements = await movement_service.list_movements(db, current_user.id)
+    _ensure_date_order(date_from, date_to)
+    movements = await movement_service.list_movements(
+        db,
+        current_user.id,
+        date_from,
+        date_to,
+        movement_type,
+        category_id,
+        account_id,
+    )
 
     return {
         "status": status.HTTP_200_OK,
@@ -60,11 +83,7 @@ async def movement_summary_endpoint(
     date_from: Annotated[date | None, Query()] = None,
     date_to: Annotated[date | None, Query()] = None,
 ):
-    if date_from is not None and date_to is not None and date_from > date_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="date_from must be before or equal to date_to",
-        )
+    _ensure_date_order(date_from, date_to)
 
     summary = await movement_service.summarize_movements(
         db, current_user.id, date_from, date_to

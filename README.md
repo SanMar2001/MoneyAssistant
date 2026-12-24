@@ -270,8 +270,9 @@ backend-derived spent/remaining amounts; `/recurring-movements` mutates through
 and the explicit `POST /api/recurring-movements/generate` action. Amounts stay
 exact decimal strings (at most two decimals in the UI) and are never parsed as
 floats; they are formatted for display only in `src/lib/format.ts` (dot
-thousands, comma decimals, e.g. `1.555.455,00`). Date/category/type filters run
-in the client because the backend list route has no filters or pagination.
+thousands, comma decimals, e.g. `1.555.455,00`). `/movements` shows one month at a time; the month, type, category, account and an
+optional date range live in the URL and the backend does the filtering (no
+pagination).
 Frontend lint/test/build was verified green with 363 tests (2026-12-24). The B6 budget/recurring UI was verified with
 automated RTL and Route Handler tests; manual browser E2E against a live backend
 is still pending. The B5.1 E2E flow was verified end-to-end in Chrome headless
@@ -314,7 +315,7 @@ This is a description of routes found in the current code, not a promise of stab
 | DELETE | `/accounts/{account_id}` | Delete an empty non-default account; 200; missing/foreign → 404; default, referenced by movements or by an active recurring template → 409 |
 | GET | `/accounts/{account_id}/balance-history` | Derived closing balance per `YYYY-MM` plus balance as of `date_to`; optional inclusive `date_from`/`date_to`; missing/foreign → 404; inverted range → 422 |
 | POST | `/movements/` | Create an income/expense or `transfer` for the authenticated user; 201; foreign/unknown category/account or invalid transfer → 422; invalid money/currency/date → 422 |
-| GET | `/movements/` | List the authenticated user's non-deleted movements; 200; order `occurred_at DESC, created_at DESC` |
+| GET | `/movements/` | List the authenticated user's non-deleted movements; optional inclusive `date_from`/`date_to`, `type`, `category_id`, `account_id` (either side of a transfer); 200; order `occurred_at DESC, created_at DESC`; inverted range → 422 |
 | GET | `/movements/summary` | Balance, per-category and monthly totals for the authenticated user; excludes transfers and soft-deleted rows; optional inclusive `date_from`/`date_to`; 200; inverted range → 422 |
 | PATCH | `/movements/{movement_id}` | Partially update the authenticated user's movement; type cannot change to/from `transfer`; 200; missing/foreign/soft-deleted → 404 |
 | DELETE | `/movements/{movement_id}` | Soft delete (`deleted_at`), never hard delete; 200; missing/foreign/soft-deleted → 404 |

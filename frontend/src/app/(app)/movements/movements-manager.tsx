@@ -1,11 +1,13 @@
 "use client";
 
+import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/button";
 import { Money, MovementIcon } from "@/components/money";
+import { MonthNav } from "@/components/month-nav";
 import { SelectField } from "@/components/select-field";
 import { EmptyState } from "@/components/states";
 import { TextField } from "@/components/text-field";
@@ -17,7 +19,7 @@ import type {
   MovementInput,
   MovementType,
 } from "@/lib/api/types";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatMonth } from "@/lib/dates";
 import { formatAmount } from "@/lib/format";
 import { errorText, type Messages } from "@/lib/i18n";
 import { useLocale, useMessages } from "@/lib/i18n/client";
@@ -116,6 +118,14 @@ interface MovementsManagerProps {
   categories: Category[];
   accounts: Account[];
   defaultDate: string;
+  filters: {
+    month: string;
+    type: string;
+    categoryId: string;
+    accountId: string;
+    from: string;
+    to: string;
+  };
   movements: Movement[];
 }
 
@@ -123,11 +133,12 @@ export function MovementsManager({
   categories,
   accounts,
   defaultDate,
+  filters,
   movements,
 }: MovementsManagerProps) {
   const router = useRouter();
   const locale = useLocale();
-  const { common, movements: t } = useMessages();
+  const { common, home, movements: t } = useMessages();
   const errors = { ...common.errors, ...t.errors };
   const firstCategoryId = categories[0]?.id ?? "";
   const firstAccountId = accounts[0]?.id ?? "";
@@ -151,11 +162,6 @@ export function MovementsManager({
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const [filterFrom, setFilterFrom] = useState("");
-  const [filterTo, setFilterTo] = useState("");
-  const [filterCategory, setFilterCategory] = useState("");
-  const [filterType, setFilterType] = useState("");
 
   const categoryNames = new Map(
     categories.map((category) => [category.id, category.name]),
@@ -363,31 +369,17 @@ export function MovementsManager({
     );
   }
 
+  const ranged = Boolean(filters.from || filters.to);
   const filtersActive = Boolean(
-    filterFrom || filterTo || filterCategory || filterType,
+    ranged || filters.type || filters.categoryId || filters.accountId,
   );
-  const visibleMovements = movements.filter((movement) => {
-    if (filterFrom && movement.occurred_at < filterFrom) {
-      return false;
-    }
-    if (filterTo && movement.occurred_at > filterTo) {
-      return false;
-    }
-    if (filterCategory && movement.category_id !== filterCategory) {
-      return false;
-    }
-    if (filterType && movement.type !== filterType) {
-      return false;
-    }
-    return true;
-  });
-
-  function clearFilters() {
-    setFilterFrom("");
-    setFilterTo("");
-    setFilterCategory("");
-    setFilterType("");
-  }
+  const monthHref = (month: string) => {
+    const query = new URLSearchParams({ month });
+    if (filters.type) query.set("type", filters.type);
+    if (filters.categoryId) query.set("category_id", filters.categoryId);
+    if (filters.accountId) query.set("account_id", filters.accountId);
+    return `/movements?${query}`;
+  };
 
   const isTransfer = type === "transfer";
   const editingTransfer = editingId !== null && type === "transfer";
@@ -550,52 +542,6 @@ export function MovementsManager({
         </form>
       </section>
 
-      <section aria-labelledby="movement-filters-heading" className="flex flex-col gap-4">
-        <h2 className="heading" id="movement-filters-heading">
-          {t.filters}
-        </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <TextField
-            id="filter-from"
-            label={t.fromDate}
-            onChange={(event) => setFilterFrom(event.target.value)}
-            type="date"
-            value={filterFrom}
-          />
-          <TextField
-            id="filter-to"
-            label={t.toDate}
-            onChange={(event) => setFilterTo(event.target.value)}
-            type="date"
-            value={filterTo}
-          />
-          <SelectField
-            id="filter-category"
-            label={t.filterCategory}
-            onChange={(event) => setFilterCategory(event.target.value)}
-            value={filterCategory}
-          >
-            <option value="">{t.allCategories}</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            id="filter-type"
-            label={t.filterType}
-            onChange={(event) => setFilterType(event.target.value)}
-            value={filterType}
-          >
-            <option value="">{t.allTypes}</option>
-            <option value="income">{common.types.income}</option>
-            <option value="expense">{common.types.expense}</option>
-            <option value="transfer">{common.types.transfer}</option>
-          </SelectField>
-        </div>
-      </section>
-
       <section
         aria-labelledby="movement-list-heading"
         className="flex flex-col gap-4"
@@ -603,26 +549,104 @@ export function MovementsManager({
         <h2 className="heading" id="movement-list-heading">
           {t.listHeading}
         </h2>
-        {movements.length === 0 ? (
-          <EmptyState
-            description={t.emptyDescription}
-            title={t.emptyTitle}
+        {ranged ? null : (
+          <MonthNav
+            href={monthHref}
+            labels={home}
+            locale={locale}
+            month={filters.month}
           />
-        ) : visibleMovements.length === 0 ? (
-          <>
+        )}
+        <details open={filtersActive}>
+          <summary className="cursor-pointer py-2.5 font-medium">
+            {t.filters}
+          </summary>
+          {/* The URL holds the filters; the key resets the fields when it changes. */}
+          <Form
+            action="/movements"
+            className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3"
+            key={`${monthHref(filters.month)} ${filters.from} ${filters.to}`}
+          >
+            <input name="month" type="hidden" value={filters.month} />
+            <TextField
+              defaultValue={filters.from}
+              hint={t.rangeHint}
+              id="filter-from"
+              label={t.fromDate}
+              name="date_from"
+              type="date"
+            />
+            <TextField
+              defaultValue={filters.to}
+              id="filter-to"
+              label={t.toDate}
+              name="date_to"
+              type="date"
+            />
+            <SelectField
+              defaultValue={filters.type}
+              id="filter-type"
+              label={t.filterType}
+              name="type"
+            >
+              <option value="">{t.allTypes}</option>
+              <option value="income">{common.types.income}</option>
+              <option value="expense">{common.types.expense}</option>
+              <option value="transfer">{common.types.transfer}</option>
+            </SelectField>
+            <SelectField
+              defaultValue={filters.categoryId}
+              id="filter-category"
+              label={t.filterCategory}
+              name="category_id"
+            >
+              <option value="">{t.allCategories}</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              defaultValue={filters.accountId}
+              id="filter-account"
+              label={t.filterAccount}
+              name="account_id"
+            >
+              <option value="">{t.allAccounts}</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </SelectField>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+              <Button type="submit" variant="secondary">
+                {t.applyFilters}
+              </Button>
+              {filtersActive ? (
+                <Link className="link" href={`/movements?month=${filters.month}`}>
+                  {t.clearFilters}
+                </Link>
+              ) : null}
+            </div>
+          </Form>
+        </details>
+        {movements.length === 0 ? (
+          filtersActive ? (
             <EmptyState
               description={t.noMatchDescription}
               title={t.noMatchTitle}
             />
-            <div>
-              <Button onClick={clearFilters} variant="secondary">
-                {t.clearFilters}
-              </Button>
-            </div>
-          </>
+          ) : (
+            <EmptyState
+              description={t.emptyDescription}
+              title={t.emptyTitle(formatMonth(filters.month, locale))}
+            />
+          )
         ) : (
           <ul className="rows">
-            {visibleMovements.map((movement) => {
+            {movements.map((movement) => {
               const isMovementTransfer = movement.type === "transfer";
               const typeLabel = common.types[movement.type];
               const amountLabel = formatAmount(movement.amount);
@@ -659,6 +683,9 @@ export function MovementsManager({
                             : `${sourceName} · ${dateLabel}`}
                           {movement.description
                             ? ` · ${movement.description}`
+                            : ""}
+                          {movement.recurring_movement_id
+                            ? ` · ${t.recurringMark}`
                             : ""}
                         </p>
                       </div>
@@ -732,13 +759,6 @@ export function MovementsManager({
             })}
           </ul>
         )}
-        {filtersActive && visibleMovements.length > 0 ? (
-          <div>
-            <Button onClick={clearFilters} variant="secondary">
-              {t.clearFilters}
-            </Button>
-          </div>
-        ) : null}
       </section>
     </div>
   );

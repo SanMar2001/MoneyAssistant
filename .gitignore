@@ -53,3 +53,6 @@ Thumbs.db
 *.sqlite3
 *.db
 uploads/
+
+# Playwright MCP output
+.playwright-mcp/

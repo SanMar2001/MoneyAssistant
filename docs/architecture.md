@@ -546,10 +546,11 @@ F4 adds movements (2026-12-14):
   and uses an inline two-step delete confirmation (no custom modal) with
   `router.refresh()` after mutations. Local validation is UX only; the backend
   remains authoritative and its 422 is shown as a generic movement error.
-- Filters (inclusive from/to date, category and type) run in the client over
-  the owner-scoped list because `GET /movements/` accepts no filters or
-  pagination. The UI distinguishes an owner with no movements from a filter
-  with no matches and offers "Clear filters".
+- The screen shows one month at a time (ADR-0011). Month, type, category,
+  account and an optional date range that replaces the month live in the URL; a
+  native GET form writes them and `GET /movements/` filters by owner in the
+  backend (all parameters optional, no pagination). The UI distinguishes an
+  empty month from filters with no matches and offers "Clear filters".
 - `src/lib/api/browser.ts` centralizes the same-origin `fetch`/error-code
   handling shared by the categories and movements Client Components.
 - `AppNav` also lists `/movements` with `aria-current="page"`.

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { BudgetProgress } from "@/components/budget-progress";
 import { BalanceDiagram } from "@/components/line-art";
+import { MonthNav } from "@/components/month-nav";
 import { MovementIcon } from "@/components/money";
 import { Page } from "@/components/page";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -11,57 +12,11 @@ import type { Budget, Category, MovementSummary } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatMonth, formatMonthTitle } from "@/lib/dates";
 import { formatCop } from "@/lib/format";
-import { messages, type Locale, type Messages } from "@/lib/i18n";
+import { messages, type Messages } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/server";
+import { currentMonth, monthBounds, shiftMonth, validMonth } from "@/lib/months";
 
 type MonthQuery = { month?: string | string[] };
-
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function validMonth(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
-    return false;
-  }
-  const year = Number(value.slice(0, 4));
-  return year >= 1000 && year <= 9998;
-}
-
-function monthBounds(month: string): { from: string; to: string } {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const monthPart = String(monthNumber).padStart(2, "0");
-  return {
-    from: `${year}-${monthPart}-01`,
-    to: `${year}-${monthPart}-${String(lastDay).padStart(2, "0")}`,
-  };
-}
-
-function shiftMonth(month: string, amount: number): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const date = new Date(Date.UTC(year, monthNumber - 1 + amount, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function monthLink(
-  month: string,
-  label: string,
-  direction: "previous" | "next",
-  locale: Locale,
-) {
-  return (
-    <Link
-      aria-label={`${label}: ${formatMonthTitle(month, locale)}`}
-      className="grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-panel hover:text-ink"
-      href={`/?month=${month}`}
-      rel={direction === "previous" ? "prev" : "next"}
-    >
-      <span aria-hidden="true">{direction === "previous" ? "←" : "→"}</span>
-    </Link>
-  );
-}
 
 function Amount({ value }: { value: string }) {
   return <span className="tabular-nums">{formatCop(value)}</span>;
@@ -239,16 +194,12 @@ export default async function Home({
       description={t.home.description}
       title={t.home.title}
     >
-      <nav
-        aria-label={t.home.selectMonth}
-        className="flex items-center gap-1 border-b border-line pb-2"
-      >
-        <p aria-live="polite" className="mr-auto font-medium">
-          {formatMonthTitle(selectedMonth, locale)}
-        </p>
-        {monthLink(shiftMonth(selectedMonth, -1), t.home.previousMonth, "previous", locale)}
-        {monthLink(shiftMonth(selectedMonth, 1), t.home.nextMonth, "next", locale)}
-      </nav>
+      <MonthNav
+        href={(month) => `/?month=${month}`}
+        labels={t.home}
+        locale={locale}
+        month={selectedMonth}
+      />
 
       {!hasMovements ? (
         <EmptyState

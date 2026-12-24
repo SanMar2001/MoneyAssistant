@@ -732,3 +732,75 @@ async def test_created_at_is_a_record_timestamp_not_the_event_date(
     assert created_at.tzinfo is not None
     assert created_at.astimezone(UTC) > datetime.now(UTC) - timedelta(days=1)
     assert body["occurred_at"] == "2020-01-01"
+
+
+async def test_list_filters_are_optional_and_scoped(
+    client, create_user_fixture, auth_headers
+):
+    await create_user_fixture(email="alice@example.com")
+    await create_user_fixture(email="bob@example.com")
+    alice = await auth_headers("alice@example.com")
+    bob = await auth_headers("bob@example.com")
+    food = (await _create_category(client, alice, "Food"))["id"]
+    pay = (await _create_category(client, alice, "Pay"))["id"]
+    bank = (
+        await client.post(
+            "/accounts/",
+            json={"name": "Bank", "opening_balance": "0.00"},
+            headers=alice,
+        )
+    ).json()["body"]["id"]
+    cash = await _default_account_id(client, alice)
+
+    lunch = await _create_movement(
+        client, alice, food, occurred_at="2026-11-30"
+    )
+    salary = await _create_movement(
+        client, alice, pay, movement_type="income", occurred_at="2026-12-01"
+    )
+    moved = (
+        await client.post(
+            "/movements/",
+            json={
+                "type": "transfer",
+                "account_id": cash,
+                "transfer_account_id": bank,
+                "amount": "5.00",
+                "occurred_at": "2026-12-31",
+            },
+            headers=alice,
+        )
+    ).json()["body"]
+
+    async def ids(headers, **params):
+        response = await client.get(
+            "/movements/", params=params, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()["body"]]
+
+    everything = [moved["id"], salary["id"], lunch["id"]]
+    assert await ids(alice) == everything
+    assert await ids(alice, date_from="2026-12-01") == everything[:2]
+    assert await ids(alice, date_to="2026-12-01") == everything[1:]
+    assert await ids(alice, type="income") == [salary["id"]]
+    assert await ids(alice, category_id=food) == [lunch["id"]]
+    # A transfer matches from both sides.
+    assert await ids(alice, account_id=bank) == [moved["id"]]
+    assert await ids(alice, account_id=cash) == everything
+    assert await ids(alice, type="expense", date_from="2026-12-01") == []
+    # Someone else's identifiers reveal nothing.
+    assert await ids(bob, category_id=food) == []
+    assert await ids(bob, account_id=cash) == []
+    assert await ids(alice, category_id=str(uuid4())) == []
+
+    inverted = await client.get(
+        "/movements/",
+        params={"date_from": "2026-12-02", "date_to": "2026-12-01"},
+        headers=alice,
+    )
+    assert inverted.status_code == 422
+    unknown_type = await client.get(
+        "/movements/", params={"type": "gift"}, headers=alice
+    )
+    assert unknown_type.status_code == 422
