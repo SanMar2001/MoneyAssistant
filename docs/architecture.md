@@ -61,7 +61,7 @@ The assistant runs inside the backend orchestration boundary
 model calls in CRUD routes or from the browser. ADR-0010 sets the runtime,
 allowlist, failure isolation and confirmation policy; B7 backend is implemented
 (read-only tools plus persisted single-use pending mutation confirmation), while
-the F6 UI remains pending.
+the F6 screen (`/assistant`) talks to it only through same-origin Route Handlers.
 
 ## 3. Repository structure
 
@@ -371,8 +371,8 @@ Avoid prematurely adding complex abstractions, but do not let a simplistic schem
 [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md)
 (accepted 2026-12-22) fixes the runtime and orchestration boundary. B7 backend is
 implemented and covered by mocked tests; the full B7 flow was E2E-verified over
-HTTP against the real local runtime with a disposable isolated database; F6 UI
-remains pending.
+HTTP against the real local runtime with a disposable isolated database; the F6
+UI is implemented (see the frontend section).
 
 - Runtime: a local OpenAI-compatible HTTP server configured only in the backend
   through `AI_BASE_URL`, `AI_MODEL`, `AI_TIMEOUT_SECONDS`,
@@ -436,8 +436,7 @@ and is implemented in F1:
   `/recurring-movements` (templates and explicit generation). It maps 401/403 to
   distinct typed errors, preserves backend error detail for conflict mapping,
   and reports timeout/network failures explicitly. Calls time out after 10 s,
-  except `sendAssistantMessage` (130 s, above the backend turn limit); its
-  Route Handler and screen belong to F6.
+  except `sendAssistantMessage` (130 s, above the backend turn limit).
 - `src/lib/auth/session.ts` sets/clears the `ma_access_token` `httpOnly`,
   `SameSite=Lax`, `Path=/` session cookie (no `maxAge`; `Secure` in production).
 - `POST /api/session` validates `Origin`, forwards credentials, sets the cookie
@@ -476,8 +475,18 @@ F2 adds the app shell and the base design system (ADR-0005):
   stores the choice in the non-sensitive `ma_locale` cookie, which the server reads to
   render the texts and `<html lang>`. Routes have no locale prefix.
 - Navigation (ADR-0011, phase 1): `AppNav` lists Home, Movements, Budgets and
-  Accounts; `MovementsNav` links Movements, Recurring and Categories on those three
-  routes. The assistant destination arrives with F6.
+  Accounts and Assistant; `MovementsNav` links Movements, Recurring and Categories
+  on those three routes.
+- Assistant (F6): `/assistant` is a Server Component that loads account and
+  category names and renders a Client Component holding the conversation in
+  memory. `src/lib/assistant.ts` trims the resent history (40 messages, 4,000
+  characters) and reads the proposal; `POST /api/assistant/chat` and
+  `POST /api/assistant/actions/[id]/confirm` check `Origin`, the session cookie
+  and input, and keep the backend status codes. The proposal card is built from
+  `action`/`arguments` in the chosen language (the backend `summary` is not
+  shown) and offers no confirmation when a name cannot be resolved or the action
+  is unknown. A failed name lookup never replaces the chat with an error screen.
+  Model output is rendered as plain text.
 
 F3 adds categories (2026-12-14):
 
@@ -633,7 +642,8 @@ Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
 - Budgets, recurring movements and selected-month dashboard budget progress (B6/ADR-0009) implemented in backend/API and frontend with automated tests; manual browser E2E pending.
 - Hardening (F7) implemented; baseline CSP keeps `'unsafe-inline'` until a per-request nonce strategy is added.
-- Assistant UI (F6) not implemented; B7 backend is complete (read-only tools plus persisted single-use mutation confirmation, migration `e5b1d9c3a742`). The full B7 HTTP flow was verified with the real local Qwen 3.5 runtime and an isolated disposable database (16 model requests covering all read tools, proposal/confirmation, foreign owner, replay, expiry and domain revalidation; 2026-12-22), in addition to mocked automated tests.
+- Assistant amounts (KI-BE-010, 2026-12-23): `create_movement` refuses a proposal 1,000 or 1,000,000 times smaller than a figure typed in the conversation; it never converts amounts.
+- Assistant UI (F6) implemented (2026-12-23) over the B7 backend (read-only tools plus persisted single-use mutation confirmation, migration `e5b1d9c3a742`), with automated tests and a browser walkthrough against the real local Qwen 3.5 runtime and a disposable database.
 - State management and a richer component/design system (add only on real need).
 - Refresh tokens/revocation and CSRF double-submit (future ADR).
 
@@ -669,7 +679,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
 - [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
-- [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI pending).
+- [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI implemented).
 - [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (accepted 2026-12-23).
 
 Still to record when decided:

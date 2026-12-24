@@ -34,6 +34,7 @@ describe("AppNav and MovementsNav", () => {
       ["Movements", "/movements"],
       ["Budgets", "/budgets"],
       ["Accounts", "/accounts"],
+      ["Assistant", "/assistant"],
     ]);
   });
 
@@ -41,6 +42,7 @@ describe("AppNav and MovementsNav", () => {
     ["/", "Home"],
     ["/budgets", "Budgets"],
     ["/accounts", "Accounts"],
+    ["/assistant", "Assistant"],
   ])("marks only the current page at %s, without the sub-navigation", (path, name) => {
     const container = renderAt(path);
     expect(container.querySelectorAll("[aria-current]")).toHaveLength(1);

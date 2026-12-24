@@ -17,6 +17,7 @@ export const en: Messages = {
       movements: "Movements",
       budgets: "Budgets",
       recurring: "Recurring",
+      assistant: "Assistant",
     },
     signOut: "Sign out",
     signingOut: "Signing out…",
@@ -370,6 +371,9 @@ export const en: Messages = {
     },
   },
   chat: {
+    title: "Assistant",
+    description:
+      "Ask about your finances, or ask to record an income or an expense. The conversation is lost when you leave this screen.",
     conversation: "Conversation",
     you: "You:",
     assistant: "Assistant:",
@@ -385,9 +389,17 @@ export const en: Messages = {
     pendingNote: (time) => `Not recorded yet · Expires at ${time}`,
     confirmingNote: "Recording…",
     confirmedNote: "✓ Recorded in your movements.",
+    alreadyConfirmedNote:
+      "✓ Already confirmed: it is in your movements and was not duplicated.",
     expiredNote:
       "It expired without being recorded. Ask the assistant to propose it again.",
     proposal: (summary) => `Proposal: ${summary}`,
+    descriptionLabel: "Description",
+    noDescription: "No description",
+    unresolvedNames:
+      "This cannot be confirmed because the category or the account could not be identified. Discard it and ask again.",
+    unknownAction:
+      "This screen does not recognize the proposed action, so it cannot be confirmed. This is the data received.",
     confirmFailed: "Could not confirm. Try again.",
     confirm: "Confirm",
     confirming: "Confirming…",
@@ -406,5 +418,26 @@ export const en: Messages = {
     send: "Send",
     disclaimer:
       "The assistant can make mistakes. Nothing is recorded without your confirmation.",
+    errors: {
+      invalid_request:
+        "The server rejected the message. Rephrase it, or reload the page to start another conversation.",
+      invalid_reply:
+        "The assistant gave a reply that could not be read. Try again.",
+      assistant_unavailable:
+        "The assistant is unavailable. Check that the local model is running.",
+      assistant_timeout:
+        "The assistant took too long and proposed nothing. Try again or ask a shorter question.",
+      forbidden: "You do not have permission to use the assistant (403).",
+      fallback: "No reply could be obtained. Try again.",
+    },
+    actionErrors: {
+      not_found:
+        "This proposal no longer exists. Ask the assistant to propose it again.",
+      invalid_action:
+        "It was not recorded: the data is no longer valid (for example, the category or account was deleted). Ask for a new proposal.",
+      forbidden: "You do not have permission to confirm this proposal (403).",
+      uncertain:
+        "It is unknown whether it was recorded. Retry: if it was already recorded, it will not be duplicated.",
+    },
   },
 };

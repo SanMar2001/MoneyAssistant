@@ -2,7 +2,7 @@
 
 MoneyAssistant is a local-first personal finance assistant in development. The long-term goal is to help a person record, organize, understand, and query their financial activity through a conventional interface and an AI assistant, while keeping the application and data under their control.
 
-> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, accounts/transfers, budgets, recurring movements, and a monthly dashboard. The AI assistant backend boundary (B7/ADR-0010) is implemented with typed read-only tools and confirmed pending mutations; the assistant UI (F6) is not present yet. This README distinguishes implemented foundations from planned product direction.
+> **Project status:** early development. The repository contains a FastAPI backend foundation and a Next.js frontend with BFF authentication, categories, movements, accounts/transfers, budgets, recurring movements, and a monthly dashboard. The AI assistant backend boundary (B7/ADR-0010) is implemented with typed read-only tools and confirmed pending mutations; the assistant screen (F6, `/assistant`) is its UI. This README distinguishes implemented foundations from planned product direction.
 
 ## Product direction
 
@@ -11,7 +11,7 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Track income and expenses.
 - Organize financial movements using categories.
 - Review balances, summaries, trends, and spending patterns.
-- Interact with financial data using natural language through an AI assistant (backend boundary implemented; assistant UI pending).
+- Interact with financial data using natural language through an AI assistant (implemented for consultations and confirmed income/expense records).
 - Run the AI model locally via an OpenAI-compatible local server (Qwen 3.5 tested); no cloud provider is wired in.
 - Keep financial operations deterministic and validated in backend services; AI calls narrowly scoped typed tools rather than executing SQL or mutating the database directly.
 
@@ -41,7 +41,8 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - Monthly dashboard (F5): `/` shows the selected month's income, expenses, net balance and category totals, with month navigation and a previous-month comparison from the owner-scoped backend summary endpoint (ADR-0006), plus the selected month's budgets with backend-derived spent/remaining values. All screens display amounts in Colombian COP style (dot thousands, comma decimals, e.g. `1.555.455,00`) through `frontend/src/lib/format.ts`; API/input values stay exact dot-decimal strings.
 - Budgets UI (B6/ADR-0009): `/budgets` lists, creates, edits and deletes owner-scoped monthly category budgets through same-origin Route Handlers, displaying backend `spent`/`remaining` exactly, with local month/amount validation, distinct 409 duplicate mapping, 401 expiry handling and two-step delete confirmation.
 - Recurring movements UI (B6/ADR-0009): `/recurring-movements` manages monthly income/expense templates (income/expense only, immutable type and start date on edit, optional description/end date) and exposes an explicit idempotent "Generate due movements" action reporting the backend `generated_count`; mutations use same-origin Route Handlers with confirmation before deactivation.
-- Assistant backend (B7/ADR-0010): `POST /assistant/chat` requires auth, calls a backend-configured local OpenAI-compatible `/chat/completions` runtime with `httpx`, injects the server date/month, and runs a bounded allowlisted tool loop against owner-scoped services. Read-only tools cover monthly summaries, categories, accounts/balances, budget progress and monthly movements; `create_movement` only proposes a persisted pending action (`assistant_pending_actions`, migration `e5b1d9c3a742`) bound to the owner with TTL and single-use semantics. `POST /assistant/actions/{id}/confirm` requires a separate authenticated request, revalidates ownership/domain rules and executes atomically. Failures map to 503 (unavailable), 504 (timeout) and 502 (invalid model output/loop), with exact decimal money strings. A chat turn also has a total time limit (`AI_TURN_TIMEOUT_SECONDS`, default and maximum 120 s): exceeding it returns 504 and saves no pending action; the frontend server client waits 130 s for chat and 10 s for every other call. The full B7 flow was verified end-to-end over real HTTP on 2026-12-22 against the local Qwen 3.5 runtime and a disposable isolated database: unauthenticated 401, all five read tools owner-scoped with exact figures, `create_movement` proposal without writing, foreign confirmation 404, explicit confirmation 200, replay 409 without duplicates, expired action 410 and domain revalidation 422 with rollback. The disposable database was dropped afterwards; the F6 assistant UI is pending.
+- Assistant backend (B7/ADR-0010): `POST /assistant/chat` requires auth, calls a backend-configured local OpenAI-compatible `/chat/completions` runtime with `httpx`, injects the server date/month, and runs a bounded allowlisted tool loop against owner-scoped services. Read-only tools cover monthly summaries, categories, accounts/balances, budget progress and monthly movements; `create_movement` only proposes a persisted pending action (`assistant_pending_actions`, migration `e5b1d9c3a742`) bound to the owner with TTL and single-use semantics. `POST /assistant/actions/{id}/confirm` requires a separate authenticated request, revalidates ownership/domain rules and executes atomically. Failures map to 503 (unavailable), 504 (timeout) and 502 (invalid model output/loop), with exact decimal money strings. A proposed amount 1,000 or 1,000,000 times smaller than a figure the person typed is refused, never converted. A chat turn also has a total time limit (`AI_TURN_TIMEOUT_SECONDS`, default and maximum 120 s): exceeding it returns 504 and saves no pending action; the frontend server client waits 130 s for chat and 10 s for every other call. The full B7 flow was verified end-to-end over real HTTP on 2026-12-22 against the local Qwen 3.5 runtime and a disposable isolated database: unauthenticated 401, all five read tools owner-scoped with exact figures, `create_movement` proposal without writing, foreign confirmation 404, explicit confirmation 200, replay 409 without duplicates, expired action 410 and domain revalidation 422 with rollback. The disposable database was dropped afterwards.
+- Assistant UI (F6): `/assistant` keeps the conversation in screen memory, resends at most 40 messages of 4,000 characters, renders model output as plain text and reaches the backend only through `POST /api/assistant/chat` and `POST /api/assistant/actions/[id]/confirm` (same `Origin`/cookie rules). The frontend builds the proposal card from `action` and `arguments` in the chosen language; nothing is written until the person presses confirm, an uncertain confirmation can be retried (409 means it was already recorded), and an unresolved name or unknown action cannot be confirmed.
 
 Authentication hardening (B0), the isolated test suite (B1), category
 ownership/delete rules (B2), movement CRUD with money/ownership validation (B3),
@@ -61,8 +62,8 @@ selected-month budget panel on `/`). The AI assistant backend boundary
 implemented with read-only tools, pending mutation confirmation persisted in
 `assistant_pending_actions` (migration `e5b1d9c3a742`), and automated tests; its
 read-only slice was verified end-to-end over HTTP against the local Qwen 3.5
-runtime with a disposable isolated database. The assistant UI (F6) remains
-pending. Do not treat the current API as production-ready or expose it to an
+runtime with a disposable isolated database. The assistant UI (F6) is
+implemented at `/assistant`. Do not treat the current API as production-ready or expose it to an
 untrusted network.
 
 ## Repository layout
@@ -122,7 +123,7 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture, d
 
 - Frontend: Next.js App Router + TypeScript is chosen ([ADR-0003](docs/decisions/0003-frontend-stack.md)), auth/token storage is implemented per [ADR-0004](docs/decisions/0004-frontend-auth-and-token-storage.md), the base UI uses local primitives on Tailwind defaults instead of a component library ([ADR-0005](docs/decisions/0005-frontend-ui-primitives.md)), and the categories, movements, accounts/transfers, budgets, recurring movements, and monthly dashboard UI are implemented. Client-state approach remains undecided and can stay native until a concrete need appears.
 - Local inference: a local OpenAI-compatible runtime with Qwen 3.5 is exposed through the backend-only assistant slice (ADR-0010); Ollama is not required.
-- AI orchestration/tool interface: backend boundary implemented (ADR-0010) with read-only tools, confirmed pending mutation actions, mocked tests and real-LLM HTTP E2E of the full B7 flow; the F6 assistant UI remains pending.
+- AI orchestration/tool interface: backend boundary implemented (ADR-0010) with read-only tools, confirmed pending mutation actions, mocked tests and real-LLM HTTP E2E of the full B7 flow; the F6 assistant UI is implemented.
 
 ## Local development
 
@@ -209,7 +210,7 @@ The health endpoint is available at `http://127.0.0.1:8000/health`. FastAPI's in
 
 ### Tests and lint
 
-`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, B6 budgets/recurring ownership/validation/aggregation, and B7 assistant tools/pending-action confirmation (mocked LLM/`httpx`, auth, tool validation, bounds, exact money, confirmation expiry/single-use/ownership and error mapping). The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically). Frontend `npm test` covers pages, managers and same-origin Route Handlers for auth, categories, movements, accounts, budgets and recurring movements.
+`backend/tests/` contains focused unit/HTTP tests for B0/B1 and database-backed tests for B2 category, B3 movement, B4 summary, B5/B5.1 accounts/transfers, B6 budgets/recurring ownership/validation/aggregation, and B7 assistant tools/pending-action confirmation (mocked LLM/`httpx`, auth, tool validation, bounds, exact money, confirmation expiry/single-use/ownership and error mapping). The database tests require the PostgreSQL service running and create/use an isolated `*_test` database (migrations are applied automatically). Frontend `npm test` covers pages, managers and same-origin Route Handlers for auth, categories, movements, accounts, budgets, recurring movements and the assistant.
 
 ```bash
 cd backend
@@ -217,7 +218,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Backend last verified: `163 passed` and `All checks passed!` (2026-12-22, B7 complete). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
+Backend last verified: `182 passed` and `All checks passed!` (2026-12-23). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
 
 ### Frontend
 

@@ -110,7 +110,7 @@ Están en `frontend/src/components/`.
 ### Asistente (`chat.tsx`)
 
 Solo presentan datos: el estado, las llamadas y los mensajes de error son de la
-pantalla que los use. Esa pantalla (F6) todavía no existe.
+pantalla que los usa (`/assistant`).
 
 | Componente | Cuándo usarlo |
 |---|---|
@@ -118,17 +118,18 @@ pantalla que los use. Esa pantalla (F6) todavía no existe.
 | `ChatThread` | Contenedor de los mensajes; anuncia los nuevos |
 | `ChatMessage` | La persona, en un bloque invertido; el asistente, en texto grande sin caja. Siempre texto plano |
 | `ChatThinking` | Mientras el turno está en curso |
-| `ActionCard` | Acción propuesta: `pending`, `confirming`, `confirmed`, `expired` o `error` |
+| `ActionCard` | Acción propuesta: `pending`, `confirming`, `confirmed`, `expired` o `error`, con sus datos como lista de etiqueta y valor |
 | `ChatComposer` | Escribir y enviar; durante la espera se puede redactar, pero no enviar |
 
-Notas para F6:
+Reglas de uso:
 
-- `ActionCard` muestra "Reintentar" solo si recibe `onConfirm`. Se omite cuando
-  reintentar no sirve, por ejemplo ante 404 o 422.
+- `ActionCard` muestra "Confirmar" o "Reintentar" solo si recibe `onConfirm`. Se omite
+  cuando no se puede confirmar (nombre sin resolver o acción desconocida, con `warning`)
+  o cuando reintentar no sirve (404 o 422).
 - Un 409 al reintentar significa que la acción ya se había confirmado: se muestra
-  como `confirmed`.
-- F6 debe definir si Enter envía el mensaje, el desplazamiento al último mensaje y
-  a dónde va el foco cuando desaparecen los botones de la tarjeta.
+  como `confirmed` con `alreadyConfirmed`.
+- Enter envía y Mayús+Enter agrega una línea; la pantalla desplaza hasta el final y deja
+  el foco en la tarjeta tras confirmar, o en el campo tras enviar o descartar.
 
 ## Antes de agregar algo
 

@@ -6,9 +6,9 @@
 - **Relates to:** ADR-0004, ADR-0005, ADR-0006, ADR-0009, ADR-0010, F6
 
 > Aceptado el 2026-12-23. La fase 1 quedó completa el 2026-12-23: navegación y
-> subnavegación (sección 1, salvo el destino Asistente, que entrega F6), idioma (ver la
-> [enmienda](#enmienda-2026-12-23-interfaz-bilingüe)) y tema (sección 3). El resto de
-> "Decisión" sigue pendiente. La sección "Contexto" describe el código anterior a la fase 1.
+> subnavegación (sección 1), idioma (ver la
+> [enmienda](#enmienda-2026-12-23-interfaz-bilingüe)) y tema (sección 3). La fase 2 y F6
+> (con el destino Asistente) también están completas; el resto de "Decisión" sigue pendiente. La sección "Contexto" describe el código anterior a la fase 1.
 
 ## Contexto
 
@@ -185,10 +185,9 @@ Cada fase se cierra por separado, con pruebas, lint y build en verde en lo que t
 
 Las fases 3 y 4 no dependen de F6 y pueden adelantarse.
 
-**Estado:** fases 1 y 2 completas (2026-12-23); las demás están pendientes. En la fase 2,
+**Estado:** fases 1 y 2 y F6 completas (2026-12-23); las demás están pendientes. En la fase 2,
 el límite es `AI_TURN_TIMEOUT_SECONDS` (120 s por defecto y como máximo) y el cliente del
-backend espera 130 s en `sendAssistantMessage` y 10 s en las demás llamadas; la pantalla y
-los Route Handlers del asistente siguen en F6. En las tres pantallas
+backend espera 130 s en `sendAssistantMessage` y 10 s en las demás llamadas. En las tres pantallas
 de Movimientos, la subnavegación marca la página actual con `aria-current="page"` y el
 destino principal se marca como sección activa con `aria-current="true"`.
 
@@ -229,7 +228,28 @@ cambia el criterio de salida de la fase 1: ninguna de las dos versiones mezcla i
 - **Sin traducir:** la marca y los datos de la persona, incluida la cuenta "Efectivo"
   que crea el backend.
 
-Pendiente para F6: el backend redacta en español el resumen de las acciones propuestas
-(`backend/src/backend/ai/tools.py`), así que ese texto saldría en español dentro de la
-versión en inglés. Hay que decidir si el backend recibe el idioma o si el frontend arma
-el resumen con los datos de la acción.
+### Resumen de la acción propuesta (decisión del propietario, 2026-12-23)
+
+El backend redacta en español el `summary` de las acciones propuestas. F6 no lo muestra:
+el frontend arma el resumen a partir de `action` y `arguments`, en el idioma elegido, y el
+backend no cambia.
+
+- La tarjeta muestra todo lo que se va a escribir: tipo, monto, categoría, cuenta, fecha y
+  descripción (o "Sin descripción"). Los montos usan `lib/format.ts`.
+- Si la categoría o la cuenta no se pueden traducir a un nombre, se muestra el
+  identificador recibido y no se ofrece confirmar: la persona no puede aprobar algo que no
+  reconoce. Al llegar una propuesta, la pantalla vuelve a cargar los nombres.
+- Si llega una acción desconocida, o datos que la pantalla no sabe leer (por ejemplo, un
+  campo nuevo), se muestran el nombre de la acción y todos los argumentos tal como llegaron,
+  sin botón de confirmar. Descartar sigue disponible.
+
+Otras decisiones de F6:
+
+- Enter envía y Mayús+Enter agrega una línea. Una sugerencia solo llena el campo.
+- Tras un resultado incierto (red, tiempo agotado o error del servidor) se ofrece
+  reintentar; 409 se muestra como confirmado. Con 404 o 422 no se ofrece, y 410 marca la
+  propuesta como vencida. El vencimiento lo decide el backend, no el reloj del navegador.
+- Después de confirmar, el foco queda en la tarjeta; después de enviar o descartar, en el
+  campo de texto.
+- Un mensaje que no obtuvo respuesta se puede reintentar y, si la persona escribe otro, no
+  se reenvía en el historial.

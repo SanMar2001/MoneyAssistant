@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 
 import type { MovementType } from "@/lib/api/types";
 import { useMessages } from "@/lib/i18n/client";
@@ -77,43 +77,58 @@ export type ActionStatus =
   | "error";
 
 interface ActionCardProps {
+  /** Lets the screen move the focus back to the card. */
+  id?: string;
   status: ActionStatus;
-  type: MovementType;
+  /** Omit type and amount, and pass `name`, for an action the app does not know. */
+  type?: MovementType;
   /** Already formatted with lib/format. */
-  amount: string;
-  /** `pending_action.summary` from the backend. */
-  summary: string;
+  amount?: string | null;
+  name?: string;
+  /** Label and value of everything else that would be written. */
+  details: [string, string][];
   /** Local time, for example "10:42 a. m.". */
   expiresAt: string;
+  /** Why it cannot be confirmed. */
+  warning?: string;
+  /** An earlier attempt had already recorded it. */
+  alreadyConfirmed?: boolean;
   error?: string;
-  /** Omit it when the error cannot be retried. */
+  /** Omit it when it cannot be confirmed or retried. */
   onConfirm?: () => void;
   onDiscard: () => void;
 }
 
 export function ActionCard({
+  alreadyConfirmed = false,
   amount,
+  details,
   error,
   expiresAt,
+  id,
+  name,
   onConfirm,
   onDiscard,
   status,
-  summary,
   type,
+  warning,
 }: ActionCardProps) {
   const { chat: t, common } = useMessages();
   const live = status === "pending" || status === "confirming";
+  const title = type ? common.types[type] : (name ?? "");
   const statusText = {
     pending: t.pendingNote(expiresAt),
     confirming: t.confirmingNote,
-    confirmed: t.confirmedNote,
+    confirmed: alreadyConfirmed ? t.alreadyConfirmedNote : t.confirmedNote,
     expired: t.expiredNote,
     error: "",
   }[status];
 
   return (
     <section
-      aria-label={t.proposal(summary)}
+      id={id}
+      tabIndex={-1}
+      aria-label={t.proposal(amount ? `${title} ${amount}` : title)}
       // Dashed until it is really recorded; solid once it is.
       className={`flex animate-rise flex-col gap-5 border p-4 shadow-lift sm:ml-12 sm:max-w-lg sm:p-6 ${
         {
@@ -126,16 +141,28 @@ export function ActionCard({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="flex items-center gap-3 font-medium">
-          <MovementIcon type={type} />
-          {common.types[type]}
+        <p className="flex items-center gap-3 font-medium wrap-anywhere">
+          {type ? <MovementIcon type={type} /> : null}
+          {title}
         </p>
         <p className="text-sm text-muted">{t.status[status]}</p>
       </div>
-      <p className="text-4xl tracking-[-0.04em] wrap-anywhere sm:text-5xl">
-        <Money type={type}>{amount}</Money>
-      </p>
-      <p className="text-muted wrap-anywhere">{summary}</p>
+      {type && amount ? (
+        <p className="text-4xl tracking-[-0.04em] wrap-anywhere sm:text-5xl">
+          <Money type={type}>{amount}</Money>
+        </p>
+      ) : null}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+        {details.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className="text-muted">{label}</dt>
+            <dd className="wrap-anywhere">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {warning ? (
+        <p className="text-sm font-medium text-danger">{warning}</p>
+      ) : null}
       <p
         className={
           status === "confirmed"
@@ -153,7 +180,7 @@ export function ActionCard({
       ) : null}
       {live || status === "error" ? (
         <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-          {status !== "error" || onConfirm ? (
+          {onConfirm || status === "confirming" ? (
             <Button disabled={status === "confirming"} onClick={onConfirm}>
               {status === "confirming"
                 ? t.confirming

@@ -234,4 +234,14 @@ Accepted 2026-12-22. B7 backend was completed on 2026-12-22:
   disposable database was dropped afterwards and the development database was
   untouched.
 
-Still pending: F6 assistant UI (separate frontend phase).
+F6 assistant UI (separate frontend phase) was implemented on 2026-12-23; see
+[ADR-0011](0011-frontend-information-architecture.md).
+
+Amendment 2026-12-23 (KI-BE-010): the local model could shorten an amount
+("20.000" proposed as `20.00`). The system prompt, the `create_movement` schema
+and the validation error now state the amount format, and a deterministic guard
+refuses a proposal 1,000 or 1,000,000 times smaller than a figure the person
+typed in the conversation, or than a malformed figure the model sent earlier in
+the same turn. It never converts an amount. It cannot check amounts written only
+in words or with spaces as thousands separators, nor other kinds of misreading,
+so the confirmation card remains the control that the person relies on.

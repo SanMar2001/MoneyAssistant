@@ -14,7 +14,7 @@ afterEach(cleanup);
 const action = {
   type: "expense" as const,
   amount: "45.500,00 COP",
-  summary: "Registrar gasto de 45.500,00 COP",
+  details: [["Categoría", "Comida"]] as [string, string][],
   expiresAt: "10:42",
   onDiscard: vi.fn(),
 };

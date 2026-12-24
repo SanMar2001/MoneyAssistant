@@ -16,6 +16,7 @@ export const es = {
       movements: "Movimientos",
       budgets: "Presupuestos",
       recurring: "Recurrentes",
+      assistant: "Asistente",
     },
     signOut: "Salir",
     signingOut: "Saliendo…",
@@ -394,6 +395,9 @@ export const es = {
     },
   },
   chat: {
+    title: "Asistente",
+    description:
+      "Pregunta por tus finanzas o pide registrar un ingreso o un gasto. La conversación se pierde al salir de esta pantalla.",
     conversation: "Conversación",
     you: "Tú:",
     assistant: "Asistente:",
@@ -410,9 +414,17 @@ export const es = {
       `Aún no se ha registrado · Vence a las ${time}`,
     confirmingNote: "Registrando…",
     confirmedNote: "✓ Registrado en tus movimientos.",
+    alreadyConfirmedNote:
+      "✓ Ya estaba confirmado: está en tus movimientos y no se duplicó.",
     expiredNote:
       "Venció sin registrarse. Pídele al asistente que la proponga otra vez.",
     proposal: (summary: string) => `Propuesta: ${summary}`,
+    descriptionLabel: "Descripción",
+    noDescription: "Sin descripción",
+    unresolvedNames:
+      "No se puede confirmar porque no se pudo identificar la categoría o la cuenta. Descártala y vuelve a pedirla.",
+    unknownAction:
+      "Esta pantalla no reconoce la acción propuesta, así que no se puede confirmar. Estos son los datos recibidos.",
     confirmFailed: "No se pudo confirmar. Inténtalo de nuevo.",
     confirm: "Confirmar",
     confirming: "Confirmando…",
@@ -431,6 +443,27 @@ export const es = {
     send: "Enviar",
     disclaimer:
       "El asistente puede equivocarse. Nada se registra sin tu confirmación.",
+    errors: {
+      invalid_request:
+        "El servidor rechazó el mensaje. Escríbelo de otra forma o recarga la página para empezar otra conversación.",
+      invalid_reply:
+        "El asistente dio una respuesta que no se pudo interpretar. Inténtalo de nuevo.",
+      assistant_unavailable:
+        "El asistente no está disponible. Comprueba que el modelo local esté encendido.",
+      assistant_timeout:
+        "El asistente tardó demasiado y no propuso nada. Inténtalo de nuevo o haz una pregunta más corta.",
+      forbidden: "No tienes permiso para usar el asistente (403).",
+      fallback: "No se pudo obtener una respuesta. Inténtalo de nuevo.",
+    },
+    actionErrors: {
+      not_found:
+        "Esta propuesta ya no existe. Pídele al asistente que la proponga otra vez.",
+      invalid_action:
+        "No se registró: los datos ya no son válidos (por ejemplo, se eliminó la categoría o la cuenta). Pide una propuesta nueva.",
+      forbidden: "No tienes permiso para confirmar esta propuesta (403).",
+      uncertain:
+        "No se sabe si se registró. Reintenta: si ya estaba registrado, no se duplica.",
+    },
   },
 };
 

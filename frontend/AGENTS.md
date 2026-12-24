@@ -69,9 +69,12 @@ executing them.
   `src/app/api/categories/`, `src/app/api/movements/`,
   `src/app/api/budgets/` and `src/app/api/recurring-movements/` (same-origin
   mutations, including `POST /api/recurring-movements/generate`),
+  `src/app/api/assistant/` (`chat` and `actions/[id]/confirm`, with
+  `src/lib/api/assistant-route.ts`),
   `src/app/(app)/` (private route group: shell layout, monthly summary dashboard
   at `/` with selected-month budget progress, `/accounts`, `/categories`,
-  `/movements`, `/budgets`, `/recurring-movements`, route `loading.tsx`),
+  `/movements`, `/budgets`, `/recurring-movements`, `/assistant`, route
+  `loading.tsx`),
   `src/app/login/` (form, outside the shell), `src/components/` (design-system
   primitives), `src/app/(app)/error.tsx`, `src/app/not-found.tsx` and
   `src/proxy.ts` (UX redirect only). Security headers/CSP live in
@@ -83,8 +86,8 @@ executing them.
   per-screen button/field styles. `Page` owns the page `<main
   id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
   `focus-visible` styles. No component library.
-- Navigation (ADR-0011, phase 1 done): `AppNav` lists Home, Movements, Budgets and
-  Accounts; F6 adds the assistant. `MovementsNav` (same file, rendered by the
+- Navigation (ADR-0011, phase 1 done): `AppNav` lists Home, Movements, Budgets,
+  Accounts and Assistant. `MovementsNav` (same file, rendered by the
   `(app)` layout) links Movements, Recurring and Categories on those three routes.
   Only one link has `aria-current="page"`; the active section uses
   `aria-current="true"`.
@@ -97,8 +100,8 @@ executing them.
   for income, expense and errors; soft `shadow-lift` and one-time entrance
   animations, no gradients. The theme lives in the `ma_theme` cookie, read by the
   root layout and changed by `ThemeSelector`. Show movement amounts with `Money`/`MovementIcon` and budget
-  progress with `BudgetProgress`. `chat.tsx` holds presentational assistant pieces
-  for F6 (no route or API calls yet).
+  progress with `BudgetProgress`. `chat.tsx` holds the presentational assistant
+  pieces; state and API calls live in `/assistant`.
 - Language ([ADR-0011 amendment](../docs/decisions/0011-frontend-information-architecture.md)):
   Spanish (default) and English. Every visible or announced text lives in
   `src/lib/i18n/es.ts` and `en.ts` with identical keys; never hardcode copy in a
@@ -163,6 +166,14 @@ executing them.
   explicit button and reports the returned `generated_count`; never generate on
   page load. Mutations use same-origin Route Handlers with `Origin`/cookie
   checks and backend error mapping.
+- `/assistant` (F6/ADR-0010/ADR-0011) keeps the conversation in component memory
+  only. `src/lib/assistant.ts` trims the resent history (40 messages of 4,000
+  characters, last one from the user). Build the proposal card from `action` and
+  `arguments`, never from the backend `summary`; show every value that would be
+  written and offer no confirm button for unresolved names or unknown
+  actions/fields. Only the confirm button writes. Uncertain confirmations are
+  retryable (409 is success). The page must not swap the chat for an error screen,
+  because `router.refresh()` runs mid-conversation.
 - Define typed request/response contracts and keep them synchronized with backend schemas.
 - Handle 401/403 distinctly; do not treat authorization failure as an empty dataset.
 - Do not rely on frontend route guards as access control.

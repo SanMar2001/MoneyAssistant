@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 
 import { useMessages } from "@/lib/i18n/client";
 
-// Only routes that exist today; F6 adds the assistant (ADR-0011).
 const links = [
   { href: "/", key: "home" },
   { href: "/movements", key: "movements" },
   { href: "/budgets", key: "budgets" },
   { href: "/accounts", key: "accounts" },
+  { href: "/assistant", key: "assistant" },
 ] as const;
 
 const movementsLinks = [

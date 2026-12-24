@@ -29,3 +29,11 @@ export function formatMonthTitle(month: string, locale: Locale): string {
   const label = formatMonth(month, locale);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/** An instant as local clock time, for example "10:42 a. m.". */
+export function formatTime(instant: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(TAGS[locale], {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(instant));
+}

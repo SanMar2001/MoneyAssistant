@@ -433,3 +433,14 @@ export async function sendAssistantMessage(
   );
   return response.body;
 }
+
+// The caller only needs to know it was recorded.
+export async function confirmAssistantAction(
+  token: string,
+  id: string,
+): Promise<void> {
+  await request<ApiResponse<unknown>>(
+    `/assistant/actions/${encodeURIComponent(id)}/confirm`,
+    { method: "POST", token },
+  );
+}
