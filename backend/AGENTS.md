@@ -68,6 +68,8 @@ Keep routers thin. Services should accept explicit dependencies (such as `AsyncS
 - Use constant-time password verification via the configured password-hashing library.
 - Avoid arbitrary algorithm selection from untrusted JWT headers; configure and enforce an explicit allowlist.
 - Do not weaken access controls for convenience.
+- A new way to issue tokens must include `ver` (`users.token_version`); anything that
+  changes a password must raise it (ADR-0013). Never leave zero active admins.
 
 ## Financial domain
 

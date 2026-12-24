@@ -139,6 +139,19 @@ export async function login(
   });
 }
 
+// Returns the token that replaces the caller's; every earlier one stops working.
+export async function changePassword(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<LoginResponse> {
+  return request<LoginResponse>("/users/me/password", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+    token,
+  });
+}
+
 export async function getCurrentUser(token: string): Promise<UserProfile> {
   const response = await request<ApiResponse<UserProfile>>("/users/me", {
     token,

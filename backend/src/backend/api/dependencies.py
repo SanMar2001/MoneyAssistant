@@ -87,6 +87,14 @@ async def get_current_user(
             headers=_BEARER_HEADER,
         )
 
+    # Tokens issued before `ver` existed count as version 0 (ADR-0013).
+    if payload.get("ver", 0) != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is no longer valid",
+            headers=_BEARER_HEADER,
+        )
+
     return user
 
 

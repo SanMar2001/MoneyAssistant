@@ -70,10 +70,10 @@ executing them.
   `src/app/api/budgets/` and `src/app/api/recurring-movements/` (same-origin
   mutations, including `POST /api/recurring-movements/generate`),
   `src/app/api/assistant/` (`chat` and `actions/[id]/confirm`, with
-  `src/lib/api/assistant-route.ts`),
+  `src/lib/api/assistant-route.ts`), `src/app/api/password/` (replaces the cookie),
   `src/app/(app)/` (private route group: shell layout, monthly summary dashboard
   at `/` with selected-month budget progress, `/accounts`, `/categories`,
-  `/movements`, `/budgets`, `/recurring-movements`, `/assistant`, route
+  `/movements`, `/budgets`, `/recurring-movements`, `/assistant`, `/password`, route
   `loading.tsx`),
   `src/app/login/` (form, outside the shell), `src/components/` (design-system
   primitives), `src/app/(app)/error.tsx`, `src/app/not-found.tsx` and
@@ -91,7 +91,8 @@ executing them.
   Accounts and Assistant. `MovementsNav` (same file, rendered by the
   `(app)` layout) links Movements, Recurring and Categories on those three routes.
   Only one link has `aria-current="page"`; the active section uses
-  `aria-current="true"`.
+  `aria-current="true"`. `PasswordLink` sits next to sign out: `/password` is not a sixth
+  destination (ADR-0013).
 - Forms shared by create/edit (`/movements`, `/budgets`, `/recurring-movements`):
   leave edit mode only through `resetForm()`. Clearing `editingId` alone keeps the
   old values in a "new" form and creates duplicates.

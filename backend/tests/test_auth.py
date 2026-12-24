@@ -23,6 +23,9 @@ class _Session:
     async def execute(self, *args, **kwargs):
         return _Result(self._user)
 
+    async def commit(self):
+        pass
+
 
 def _override_db(user):
     async def _get_db():
@@ -54,6 +57,9 @@ def test_login_returns_typed_token_payload():
         active=True,
         role="user",
         full_name=None,
+        token_version=0,
+        failed_login_attempts=0,
+        locked_until=None,
     )
     app.dependency_overrides[get_db] = _override_db(user)
 

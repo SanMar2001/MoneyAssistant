@@ -1,6 +1,6 @@
 # Roadmap por milestones
 
-**Última revisión:** 2026-12-23.
+**Última revisión:** 2026-12-24.
 **Relación con otros docs:** este archivo planifica el orden y las metas; [status.md](status.md) registra el estado real de cada ítem (IDs `BE-*`, `FE-*`, `AI-*`, `OPS-*`, `SEC-*`, `TEST-*`). Si cambia el plan, se actualiza aquí; si cambia el estado, se actualiza `status.md`.
 
 ## Prioridades
@@ -81,11 +81,11 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 
 ---
 
-### Siguiente fase: contraseñas y protección del admin
+### Contraseñas y protección del admin
 
-**Estado:** [ADR-0013](decisions/0013-password-change-and-admin-protection.md) aceptado el 2026-12-23, sin empezar. Alcance reducido: cambiar la contraseña propia cerrando las demás sesiones, impedir desactivar al último admin y recuperar cuentas con un comando del servidor. La pantalla "Usuarios" queda fuera.
+**Estado:** [ADR-0013](decisions/0013-password-change-and-admin-protection.md) implementado y verificado el 2026-12-24. Alcance reducido: cambiar la contraseña propia cerrando las demás sesiones, impedir desactivar al último admin y recuperar cuentas con un comando del servidor. La pantalla "Usuarios" queda fuera.
 
-También siguen pendientes las fases 3 y 4 de [ADR-0011](decisions/0011-frontend-information-architecture.md).
+**Siguiente:** quedan pendientes las fases 3 y 4 de [ADR-0011](decisions/0011-frontend-information-architecture.md).
 
 ## Secuencia sugerida
 

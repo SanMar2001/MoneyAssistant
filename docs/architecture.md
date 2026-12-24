@@ -178,7 +178,7 @@ service-layer ownership, the same-user category invariant, and the
 
 ### `schemas/`
 
-Pydantic request/response shapes. Keep API schemas distinct from ORM entities. Ensure secrets and internal fields (especially password hashes) never appear in response models. `UserCreate` enforces a minimum password strength (8 characters, non-whitespace).
+Pydantic request/response shapes. Keep API schemas distinct from ORM entities. Ensure secrets and internal fields (especially password hashes) never appear in response models. `UserCreate` enforces a minimum password strength (8 to 128 characters, not whitespace-only), shared with `PasswordChange`; login does not apply it.
 
 ### `services/`
 
@@ -270,6 +270,10 @@ Migration chain currently includes:
 8. `e5b1d9c3a742_add_assistant_pending_actions` (B7
    `assistant_pending_actions` with owner FK, JSONB object CHECK, owner index
    and guarded downgrade when pending actions exist)
+9. `f3a7c1e85d29_add_user_token_version` (ADR-0013 `users.token_version`,
+   default 0)
+10. `a9d4e7b20c61_add_user_login_lockout` (ADR-0013 amendment: `users.failed_login_attempts`
+    and `users.locked_until`)
 
 Do not alter migrations that may already have been applied; create a new revision and inspect it before running.
 
@@ -281,11 +285,12 @@ Current mechanisms:
 - Current-user dependency loads the user from DB and rejects inactive accounts.
 - Role enum includes `admin` and `user`.
 - `GET /users/`, `POST /users/`, and `DELETE /users/{user_id}` are ADMIN-only; `/users/me` is for any authenticated user.
-- `DELETE /users/{user_id}` deactivates (`active = false`) and never hard-deletes (ADR-0001).
+- `DELETE /users/{user_id}` deactivates (`active = false`) and never hard-deletes (ADR-0001). The last active admin cannot be deactivated (409); active admin rows are locked during the check (ADR-0013).
+- `POST /users/me/password` changes the caller's own password: 200 with a new `TokenResponse`, 400 when the current password is wrong, 422 when the new one breaks the rules.
 - `POST /auth/login` returns HTTP 401 for invalid credentials and a typed `TokenResponse` on success.
-- JWT encode/decode honor `JWT_ALGORITHM`, restricted to HS256/HS384/HS512. Tokens carry only `sub` and `exp`; role is resolved from the database.
-- The first admin is created by the CLI `python -m backend.cli.bootstrap_admin`; no HTTP bootstrap endpoint exists.
-- `UserCreate` enforces a minimum 8-character, non-whitespace password; bootstrap reuses the same validation.
+- JWT encode/decode honor `JWT_ALGORITHM`, restricted to HS256/HS384/HS512. Tokens carry only `sub`, `ver` and `exp`; role is resolved from the database. `ver` must equal `users.token_version` (a token without it counts as 0); changing or resetting a password raises the version, so every earlier token gets 401. Three wrong passwords in a row lock the account for 5 minutes; a locked account gets the same 401 as a wrong password.
+- The first admin is created by the CLI `python -m backend.cli.bootstrap_admin`; no HTTP bootstrap endpoint exists. `python -m backend.cli.reset_password` prompts for a new password, reactivates the account and closes its sessions; it has no HTTP equivalent.
+- New passwords need 8 to 128 characters and cannot be whitespace-only (user creation, bootstrap, change and reset). Login is unaffected.
 - CORS is settings-driven and centralized handlers map known domain errors (e.g. duplicate email → 409).
 
 Category routes (`/categories`) require any authenticated user; admin is not
@@ -652,7 +657,8 @@ Implemented frontend scope and later phases:
 - Assistant amounts (KI-BE-010, 2026-12-23): `create_movement` refuses a proposal 1,000 or 1,000,000 times smaller than a figure typed in the conversation; it never converts amounts.
 - Assistant UI (F6) implemented (2026-12-23) over the B7 backend (read-only tools plus persisted single-use mutation confirmation, migration `e5b1d9c3a742`), with automated tests and a browser walkthrough against the real local Qwen 3.5 runtime and a disposable database.
 - State management and a richer component/design system (add only on real need).
-- Refresh tokens/revocation and CSRF double-submit (future ADR).
+- Password change (ADR-0013) implemented (2026-12-24): `/password`, linked next to sign out, posts to `POST /api/password`, which checks `Origin` and replaces the session cookie without returning the token.
+- Refresh tokens, revocation on logout and CSRF double-submit (future ADR).
 
 Frontend route guards are UX only; backend authorization is mandatory. Never
 place JWT secrets, DB credentials, or model-provider secrets in the client bundle.
@@ -667,6 +673,8 @@ place JWT secrets, DB credentials, or model-provider secrets in the client bundl
 - Bootstrap the first admin from `backend/`:
   `uv run python -m backend.cli.bootstrap_admin --email admin@example.com`
   (omit `--password` to be prompted without echo).
+- Recover any account from `backend/`:
+  `uv run python -m backend.cli.reset_password --email admin@example.com`.
 - PostgreSQL container port 5432, host port 5433.
 - FastAPI development server defaults to host port 8000.
 - Run Alembic and Uvicorn from `backend/` so the relative `.env` path resolves as intended.
@@ -688,7 +696,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
 - [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI implemented).
 - [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (accepted 2026-12-23).
-- [ADR-0013](decisions/0013-password-change-and-admin-protection.md): own password change, session invalidation via a user token version, last-admin protection and CLI account recovery; amends ADR-0004 (accepted 2026-12-23; not implemented).
+- [ADR-0013](decisions/0013-password-change-and-admin-protection.md): own password change, session invalidation via a user token version, last-admin protection and CLI account recovery; amends ADR-0004 (accepted 2026-12-23; implemented 2026-12-24).
 
 Still to record when decided:
 

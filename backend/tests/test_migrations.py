@@ -47,6 +47,44 @@ def test_migration_upgrade_and_downgrade(create_temp_database, run_alembic):
     assert not EXPECTED_TABLES & _tables(database_url)
 
 
+def test_token_version_migration_keeps_existing_users(
+    create_temp_database, run_alembic
+):
+    database_url = create_temp_database()
+    previous = run_alembic(["upgrade", "e5b1d9c3a742"], database_url)
+    assert previous.returncode == 0, previous.stderr
+
+    parsed = make_url(database_url)
+    with psycopg.connect(
+        host=parsed.host,
+        port=parsed.port,
+        user=parsed.username,
+        password=parsed.password,
+        dbname=parsed.database,
+        autocommit=True,
+    ) as conn:
+        conn.execute(
+            "INSERT INTO users (id,email,password_hash,role,created_at,active) "
+            "VALUES (%s,'legacy@example.com','hash','user',now(),true)",
+            (uuid4(),),
+        )
+
+        upgraded = run_alembic(["upgrade", "f3a7c1e85d29"], database_url)
+        assert upgraded.returncode == 0, upgraded.stderr
+        assert conn.execute("SELECT token_version FROM users").fetchall() == [(0,)]
+
+        downgraded = run_alembic(["downgrade", "e5b1d9c3a742"], database_url)
+        assert downgraded.returncode == 0, downgraded.stderr
+        columns = conn.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'users'"
+        ).fetchall()
+        assert ("token_version",) not in columns
+        assert conn.execute("SELECT email FROM users").fetchall() == [
+            ("legacy@example.com",)
+        ]
+
+
 def test_accounts_migration_backfills_existing_movements(
     create_temp_database, run_alembic
 ):

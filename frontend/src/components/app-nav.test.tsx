@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@/test/english";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AppNav, MovementsNav } from "./app-nav";
+import { AppNav, MovementsNav, PasswordLink } from "./app-nav";
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -17,6 +17,7 @@ function renderAt(pathname: string) {
     <>
       <AppNav />
       <MovementsNav />
+      <PasswordLink />
     </>,
   ).container;
 }
@@ -43,6 +44,7 @@ describe("AppNav and MovementsNav", () => {
     ["/budgets", "Budgets"],
     ["/accounts", "Accounts"],
     ["/assistant", "Assistant"],
+    ["/password", "Password"],
   ])("marks only the current page at %s, without the sub-navigation", (path, name) => {
     const container = renderAt(path);
     expect(container.querySelectorAll("[aria-current]")).toHaveLength(1);

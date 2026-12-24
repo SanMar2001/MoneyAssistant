@@ -22,8 +22,9 @@ async def test_login_success_returns_usable_token(client, create_user_fixture):
     assert body["token_type"] == "bearer"
 
     payload = decode_access_token(body["access_token"])
-    assert set(payload) == {"sub", "exp"}
+    assert set(payload) == {"sub", "ver", "exp"}
     assert payload["sub"] == str(user.id)
+    assert payload["ver"] == 0
 
     me = await client.get(
         "/users/me",

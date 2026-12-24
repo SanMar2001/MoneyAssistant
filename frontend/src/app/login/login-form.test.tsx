@@ -52,7 +52,7 @@ describe("LoginForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Invalid email or password.",
+      "Invalid email or password. After 3 failed attempts the account is locked for 5 minutes.",
     );
     expect(navigation.replace).not.toHaveBeenCalled();
   });

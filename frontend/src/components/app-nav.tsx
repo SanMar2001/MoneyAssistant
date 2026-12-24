@@ -55,6 +55,24 @@ export function AppNav() {
   );
 }
 
+// Next to "Sign out", not a main destination (ADR-0013).
+export function PasswordLink() {
+  const current = usePathname() === "/password";
+  const t = useMessages().password;
+
+  return (
+    <Link
+      aria-current={current ? "page" : undefined}
+      className={`flex min-h-11 items-center rounded-full px-3 text-sm font-medium transition-colors hover:bg-panel-strong hover:text-ink ${
+        current ? "text-ink" : "text-muted"
+      }`}
+      href="/password"
+    >
+      {t.title}
+    </Link>
+  );
+}
+
 export function MovementsNav() {
   const pathname = usePathname();
   const t = useMessages().shell;

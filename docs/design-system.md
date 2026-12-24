@@ -39,7 +39,7 @@ en [ADR-0012](decisions/0012-design-system.md) (aceptado). Los valores viven en
   sale en español.
 - Las fechas y los meses se muestran con `lib/dates.ts`; los montos no cambian con el
   idioma.
-- En pantallas de menos de 420 px, la cabecera muestra la marca sin el nombre para que
+- En pantallas de menos de 520 px, la cabecera muestra la marca sin el nombre para que
   quepan ambos selectores.
 
 ## Tokens
@@ -93,6 +93,7 @@ Están en `frontend/src/components/`.
 | `Page` | Toda pantalla del menú: contiene el `<main>` y el único `<h1>` |
 | `AppNav` | Menú lateral desde 1024 px; en pantallas menores, arriba y con salto de línea |
 | `MovementsNav` | Subnavegación en píldoras sobre el título; el layout la muestra solo en Movimientos, Recurrentes y Categorías |
+| `PasswordLink` | Enlace a `/password` junto a "Salir"; no es un destino del menú |
 | `ThemeSelector` | Elegir el tema; uno por pantalla |
 | `LanguageSelector` | Elegir el idioma; uno por pantalla, junto al de tema |
 | `Button` `primary` | La acción principal de cada formulario |

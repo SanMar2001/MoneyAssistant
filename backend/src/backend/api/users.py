@@ -8,10 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.dependencies import get_current_user, require_role
 from backend.core.database import get_db
 from backend.core.roles import UserRole
+from backend.core.security import create_access_token
 from backend.models.user import User
+from backend.schemas.auth import TokenResponse
 from backend.schemas.common import ApiResponse
-from backend.schemas.user import UserCreate, UserResponse
-from backend.services.user_service import create_user, delete_user, get_users
+from backend.schemas.user import PasswordChange, UserCreate, UserResponse
+from backend.services.user_service import (
+    change_password,
+    create_user,
+    delete_user,
+    get_users,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -30,6 +37,23 @@ async def get_me(
             "active": current_user.active,
         },
     }
+
+
+@router.post("/me/password", response_model=TokenResponse)
+async def change_password_endpoint(
+    data: PasswordChange,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> TokenResponse:
+    await change_password(
+        db, current_user, data.current_password, data.new_password
+    )
+    # Every earlier token is now rejected; this one keeps the caller signed in.
+    return TokenResponse(
+        access_token=create_access_token(
+            {"sub": str(current_user.id), "ver": current_user.token_version}
+        )
+    )
 
 
 @router.post(
