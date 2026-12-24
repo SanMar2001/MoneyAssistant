@@ -218,7 +218,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Backend last verified: `182 passed` and `All checks passed!` (2026-12-23). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
+Backend last verified: `186 passed` and `All checks passed!` (2026-12-23). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
 
 ### Frontend
 
@@ -261,7 +261,7 @@ exact decimal strings (at most two decimals in the UI) and are never parsed as
 floats; they are formatted for display only in `src/lib/format.ts` (dot
 thousands, comma decimals, e.g. `1.555.455,00`). Date/category/type filters run
 in the client because the backend list route has no filters or pagination.
-Frontend lint/test/build was verified green with 247 tests (2026-12-22). The B6 budget/recurring UI was verified with
+Frontend lint/test/build was verified green with 334 tests (2026-12-23). The B6 budget/recurring UI was verified with
 automated RTL and Route Handler tests; manual browser E2E against a live backend
 is still pending. The B5.1 E2E flow was verified end-to-end in Chrome headless
 against a real backend with an isolated/disposable database migrated to
@@ -271,7 +271,7 @@ disposable database was removed afterwards.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend test/lint/build pass (247 tests, including
+December 2026 movements. Frontend test/lint/build pass (334 tests, including
 F5/budget-panel tests in `frontend/src/app/(app)/page.test.tsx`).
 
 F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline

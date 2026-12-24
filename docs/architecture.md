@@ -127,6 +127,10 @@ chat turn (model calls and tool queries) is bounded by
 `AI_TURN_TIMEOUT_SECONDS`: exceeding it returns 504, rolls the session back and
 saves no pending action. The action is persisted only after the turn finishes,
 outside that deadline, so a 504 never coexists with a saved action.
+The assistant only serves the person's finances: the model refuses anything else
+by calling `reject_out_of_scope`, and the backend then returns a fixed Spanish or
+English reply without showing any model text. This depends on the model and does
+not replace tool authorization (ADR-0010).
 
 ### `api/dependencies.py`
 
@@ -388,7 +392,8 @@ UI is implemented (see the frontend section).
   explicit confirmation.
 - Tools: explicit allowlist registry in `backend/src/backend/ai/tools.py`:
   read-only `get_monthly_summary`, `get_categories`, `get_accounts`,
-  `get_budgets`, `list_movements` and mutation `create_movement` (proposal only).
+  `get_budgets`, `list_movements` and mutation `create_movement` (proposal only), plus `reject_out_of_scope`, which reads nothing and ends the turn
+  with the fixed refusal.
   Money is returned as exact decimal strings. The model never receives
   credentials, never runs SQL/shell/arbitrary code, and unvalidated arguments or
   unknown tools are rejected without execution.

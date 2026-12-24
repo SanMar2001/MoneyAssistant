@@ -77,9 +77,19 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 | **F6 · Asistente (UI)** | P2 | Chat con tools | Conversación, confirmación de acciones, manejo de fallos | No llama a Ollama directo desde el navegador; mutaciones requieren confirmación; render de salida no ejecutable | F5, B7 (B7 backend cerrada 2026-12-22) |
 | **F7 · Endurecimiento** | P2 | Calidad continua | A11y, responsive, seguridad, observabilidad básica | Auditoría a11y; manejo de errores consistente; sin secretos en bundle; tests de flujos críticos | F2–F5 |
 
-**Estado F6:** implementada el 2026-12-23 en `/assistant`, pendiente de la validación del propietario. Route Handlers same-origin, historial recortado, reintento tras confirmación incierta, mensajes por código de error y tarjeta armada en el frontend ([ADR-0011](decisions/0011-frontend-information-architecture.md)), con pruebas, lint y build en verde y un recorrido en navegador con el modelo local y una base desechable. El recorrido encontró montos mal interpretados por el modelo, corregidos en el backend el mismo día ([KI-BE-010](known-issues.md)).
+**Estado F6:** implementada el 2026-12-23 en `/assistant` y probada por el propietario en el navegador; ese día se añadieron formato en las respuestas, desplazamiento solo de los mensajes y un límite de temas. Route Handlers same-origin, historial recortado, reintento tras confirmación incierta, mensajes por código de error y tarjeta armada en el frontend ([ADR-0011](decisions/0011-frontend-information-architecture.md)), con pruebas, lint y build en verde y un recorrido en navegador con el modelo local y una base desechable. El recorrido encontró montos mal interpretados por el modelo, corregidos en el backend el mismo día ([KI-BE-010](known-issues.md)).
 
 ---
+
+### Siguiente fase propuesta: administración de usuarios
+
+**Estado:** propuesta, sin ADR y sin empezar (aplazada el 2026-12-23). El backend ya tiene los roles `admin` y `user` y rutas `/users` solo para admin, pero no hay interfaz. Alcance propuesto:
+
+- **Backend:** reactivar usuarios, cambiar la contraseña propia, restablecer la de otra persona e impedir quedarse sin admin.
+- **Interfaz:** pantalla "Usuarios" solo para admin y cambio de contraseña para todos.
+- **Criterios de salida:** un usuario recibe 403, el admin no ve finanzas ajenas y no puede quedar el sistema sin admin.
+
+También siguen pendientes las fases 3 y 4 de [ADR-0011](decisions/0011-frontend-information-architecture.md).
 
 ## Secuencia sugerida
 
