@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -7,6 +7,7 @@ import type { MovementSummary } from "@/lib/api/types";
 const mocks = vi.hoisted(() => ({
   getSessionToken: vi.fn(),
   getMovementSummary: vi.fn(),
+  listAccounts: vi.fn(),
   listBudgets: vi.fn(),
   listCategories: vi.fn(),
   redirect: vi.fn((url: string) => {
@@ -24,6 +25,7 @@ vi.mock("@/lib/api/client", async () => {
   return {
     ...actual,
     getMovementSummary: mocks.getMovementSummary,
+    listAccounts: mocks.listAccounts,
     listBudgets: mocks.listBudgets,
     listCategories: mocks.listCategories,
   };
@@ -101,6 +103,22 @@ async function renderHome(month?: string) {
 beforeEach(() => {
   mocks.getSessionToken.mockReset();
   mocks.getMovementSummary.mockReset();
+  mocks.listAccounts.mockReset().mockResolvedValue([
+    {
+      id: "a1",
+      name: "Efectivo",
+      is_default: true,
+      opening_balance: "0.00",
+      balance: "1555455.10",
+    },
+    {
+      id: "a2",
+      name: "Tarjeta",
+      is_default: false,
+      opening_balance: "0.00",
+      balance: "-200.05",
+    },
+  ]);
   mocks.listBudgets.mockReset().mockResolvedValue([]);
   mocks.listCategories.mockReset().mockResolvedValue([]);
   mocks.redirect.mockClear();
@@ -273,15 +291,6 @@ describe("Home monthly summary", () => {
         remaining: "80000.00",
         currency: "COP",
       },
-      {
-        id: "b2",
-        category_id: "22222222-2222-2222-2222-222222222222",
-        period: "2026-11",
-        amount: "50000.00",
-        spent: "18000.00",
-        remaining: "32000.00",
-        currency: "COP",
-      },
     ]);
 
     await renderHome("2026-12");
@@ -293,11 +302,10 @@ describe("Home monthly summary", () => {
     expect(budgets).toHaveTextContent("COP 100.000,00");
     expect(budgets).toHaveTextContent("COP 20.000,00");
     expect(budgets).toHaveTextContent("COP 80.000,00");
-    expect(budgets).not.toHaveTextContent("COP 32.000,00");
     expect(
       screen.getByRole("link", { name: "Administrar presupuestos" }),
-    ).toHaveAttribute("href", "/budgets");
-    expect(mocks.listBudgets).toHaveBeenCalledWith("token-123");
+    ).toHaveAttribute("href", "/budgets?month=2026-12");
+    expect(mocks.listBudgets).toHaveBeenCalledWith("token-123", "2026-12");
     expect(mocks.listCategories).toHaveBeenCalledWith("token-123");
   });
 
@@ -327,8 +335,45 @@ describe("Home monthly summary", () => {
     ).toHaveTextContent("COP 480.000,00");
   });
 
-  it("redirects to expiry when budgets return 401", async () => {
-    mocks.listBudgets.mockRejectedValueOnce(
+  it("shows each account's current balance as the backend returns it, without a total", async () => {
+    await renderHome("2026-11");
+
+    const balances = screen.getByRole("region", { name: "Saldos actuales" });
+    expect(balances).toHaveTextContent("No dependen del mes elegido.");
+    expect(
+      within(balances)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["EfectivoCOP 1.555.455,10", "Tarjeta−COP 200,05"]);
+    expect(balances).not.toHaveTextContent("1.555.255,05");
+    expect(
+      screen.getByRole("link", { name: "Registrar un movimiento" }),
+    ).toHaveAttribute("href", "/movements");
+  });
+
+  it("keeps the summary and budgets if accounts fail", async () => {
+    mocks.listAccounts.mockRejectedValueOnce(
+      new ApiError("http", 500, "failed"),
+    );
+    await renderHome("2026-12");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      screen.getByRole("region", { name: "Saldos actuales" }),
+    ).toHaveTextContent("No se pudieron cargar los saldos");
+    expect(
+      screen.getByRole("region", { name: "Totales de diciembre de 2026" }),
+    ).toHaveTextContent("COP 480.000,00");
+    expect(
+      screen.getByText("No hay presupuestos definidos para diciembre de 2026."),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["accounts", mocks.listAccounts],
+    ["budgets", mocks.listBudgets],
+  ])("redirects to expiry when %s return 401", async (_name, load) => {
+    load.mockRejectedValueOnce(
       new ApiError("unauthorized", 401, "Unauthorized"),
     );
 

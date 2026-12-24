@@ -12,6 +12,7 @@ import type { Budget, Category } from "@/lib/api/types";
 import { BudgetsManager } from "./budgets-manager";
 
 const navigation = vi.hoisted(() => ({
+  push: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
 }));
@@ -35,23 +36,24 @@ const budget: Budget = {
 function renderManager({
   budgets = [budget],
   categories = [food, travel],
-  defaultPeriod = "2026-12",
+  month = "2026-12",
 }: {
   budgets?: Budget[];
   categories?: Category[];
-  defaultPeriod?: string;
+  month?: string;
 } = {}) {
   render(
     <BudgetsManager
       budgets={budgets}
       categories={categories}
-      defaultPeriod={defaultPeriod}
+      month={month}
     />,
   );
 }
 
 describe("BudgetsManager", () => {
   beforeEach(() => {
+    navigation.push.mockReset();
     navigation.refresh.mockReset();
     navigation.replace.mockReset();
   });
@@ -70,7 +72,7 @@ describe("BudgetsManager", () => {
     cleanup();
 
     renderManager({ budgets: [] });
-    expect(screen.getByText("No budgets yet")).toBeInTheDocument();
+    expect(screen.getByText("No budgets in December 2026")).toBeInTheDocument();
   });
 
   it("links to categories when there are none", () => {
@@ -120,7 +122,7 @@ describe("BudgetsManager", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("creates a budget with an exact amount string and refreshes", async () => {
+  it("creates a budget with an exact amount string and shows its month", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(Response.json({ budget }, { status: 201 }));
@@ -138,7 +140,11 @@ describe("BudgetsManager", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add budget" }));
 
-    await waitFor(() => expect(navigation.refresh).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+        "/budgets?month=2026-11",
+      ),
+    );
     expect(fetchMock).toHaveBeenCalledWith("/api/budgets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -219,7 +225,11 @@ describe("BudgetsManager", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    await waitFor(() => expect(navigation.refresh).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+        "/budgets?month=2027-01",
+      ),
+    );
     expect(fetchMock).toHaveBeenCalledWith(`/api/budgets/${budget.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

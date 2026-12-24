@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 
+import { MonthNav } from "@/components/month-nav";
 import { Page } from "@/components/page";
 import { ErrorState } from "@/components/states";
 import { ApiError, listBudgets, listCategories } from "@/lib/api/client";
 import type { Budget, Category } from "@/lib/api/types";
 import { getSessionToken } from "@/lib/auth/session";
-import type { Messages } from "@/lib/i18n";
-import { getMessages } from "@/lib/i18n/server";
+import { messages, type Messages } from "@/lib/i18n";
+import { getLocale } from "@/lib/i18n/server";
+import { currentMonth, validMonth } from "@/lib/months";
 
 import { BudgetsManager } from "./budgets-manager";
 
@@ -20,23 +22,25 @@ function loadErrorMessage(error: ApiError, t: Messages): string {
   return t.budgets.loadFailed;
 }
 
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
-export default async function BudgetsPage() {
+export default async function BudgetsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string | string[] }>;
+}) {
   const token = await getSessionToken();
   if (!token) {
     redirect("/login");
   }
-  const t = await getMessages();
+  const locale = await getLocale();
+  const t = messages[locale];
+  const requestedMonth = [(await searchParams).month].flat()[0];
+  const month = validMonth(requestedMonth) ? requestedMonth : currentMonth();
 
   let budgets: Budget[];
   let categories: Category[];
   try {
     [budgets, categories] = await Promise.all([
-      listBudgets(token),
+      listBudgets(token, month),
       listCategories(token),
     ]);
   } catch (error) {
@@ -71,10 +75,18 @@ export default async function BudgetsPage() {
       description={t.budgets.description}
       title={t.budgets.title}
     >
+      <MonthNav
+        href={(target) => `/budgets?month=${target}`}
+        labels={t.home}
+        locale={locale}
+        month={month}
+      />
+      {/* The key restarts the form in the month being shown. */}
       <BudgetsManager
         budgets={budgets}
         categories={categories}
-        defaultPeriod={currentMonth()}
+        key={month}
+        month={month}
       />
     </Page>
   );

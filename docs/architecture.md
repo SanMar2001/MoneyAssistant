@@ -322,7 +322,8 @@ transfers are excluded and an inverted range returns 422.
 
 Budget routes (`/budgets`) require any authenticated user and stay
 owner-scoped. `GET /budgets/` and `GET /budgets/{id}` return derived
-`spent`/`remaining`/`currency`; `POST`/`PATCH` validate period, amount and
+`spent`/`remaining`/`currency`; the list accepts an optional `period`
+(`YYYY-MM`, `422` if invalid); `POST`/`PATCH` validate period, amount and
 category ownership (`422`), return `409` on duplicate category/period and `404`
 for missing/foreign IDs; `DELETE` removes the budget. Budget rows cascade when
 an otherwise unused category is deleted.
@@ -607,14 +608,16 @@ F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-mont
 - The page shows income, expenses, net balance, previous-month metrics, and
   category totals. Money stays in decimal strings and is formatted without a
   float conversion. Empty and API error states remain explicit.
-- It also loads `/budgets/` and `/categories/` server-side and shows budgets for
-  the selected month with backend-derived `spent`/`remaining`; budget load
-  errors are isolated from the summary, and a link goes to `/budgets` (B6
-  frontend, 2026-12-22).
+- It also loads `/budgets/?period=` and `/categories/` server-side and shows
+  budgets for the selected month with backend-derived `spent`/`remaining`, and
+  `/accounts/` for each account's current balance, labelled as independent of the
+  month and never added up (ADR-0011). Each section isolates its own load errors
+  from the summary; the budgets link opens `/budgets` in the same month.
 
 B6 frontend adds budgets and recurring movements (2026-12-22):
 
-- `/budgets` is a private Server Component that loads owner-scoped budgets and
+- `/budgets` is a private Server Component that shows one month at a time
+  (`?month=YYYY-MM`, ADR-0011), loads that month's owner-scoped budgets and
   categories, renders backend `amount`/`spent`/`remaining` without local
   recalculation, offers create/edit/delete through same-origin Route Handlers,
   validates `YYYY-MM` and positive exact amounts (max two decimals), uses

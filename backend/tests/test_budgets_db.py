@@ -141,6 +141,41 @@ async def test_budget_progress_is_derived_from_matching_expenses_only(
     assert february.json()["body"]["remaining"] == "39.00"
 
 
+async def test_budget_list_filters_by_period_within_the_owner(
+    client, create_user_fixture, auth_headers
+):
+    await create_user_fixture(email="alice@example.com")
+    await create_user_fixture(email="bob@example.com")
+    alice = await auth_headers("alice@example.com")
+    bob = await auth_headers("bob@example.com")
+    food = await _create_category(client, alice, "Food")
+    bob_food = await _create_category(client, bob, "Food")
+    account_id = await _default_account_id(client, alice)
+    january = await _create_budget(client, alice, food["id"], period="2026-01")
+    february = await _create_budget(client, alice, food["id"], period="2026-02")
+    await _create_budget(client, bob, bob_food["id"], period="2026-01")
+    await _create_budget(client, bob, bob_food["id"], period="2026-03")
+    await _create_movement(client, alice, food["id"], account_id, amount="30.25")
+
+    async def listed(query=""):
+        response = await client.get(f"/budgets/{query}", headers=alice)
+        assert response.status_code == 200, response.text
+        return response.json()["body"]
+
+    # Same rows and values as the unfiltered list, only fewer.
+    everything = await listed()
+    assert [item["id"] for item in everything] == [february["id"], january["id"]]
+    assert everything[1]["spent"] == "30.25"
+    assert await listed("?period=2026-01") == [everything[1]]
+    assert await listed("?period=2026-02") == [everything[0]]
+    # Only Bob has a budget in March.
+    assert await listed("?period=2026-03") == []
+
+    for period in ("", "2026", "2026-1", "2026-13", "2026-00", "2026-01-01", "bad"):
+        response = await client.get(f"/budgets/?period={period}", headers=alice)
+        assert response.status_code == 422, period
+
+
 async def test_budget_spent_can_exceed_amount_and_remaining_is_negative(
     client, create_user_fixture, auth_headers
 ):

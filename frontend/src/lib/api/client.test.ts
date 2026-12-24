@@ -433,7 +433,7 @@ describe("API client", () => {
       });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(listBudgets("token")).resolves.toEqual([budget]);
+    await expect(listBudgets("token", "2026-12")).resolves.toEqual([budget]);
     await createBudget("token", {
       category_id: CATEGORY_ID,
       period: "2026-12",
@@ -460,7 +460,7 @@ describe("API client", () => {
     await expect(generateRecurringMovements("token")).resolves.toEqual(generation);
 
     const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
-    expect(calls[0][0]).toBe("http://api.test/budgets/");
+    expect(calls[0][0]).toBe("http://api.test/budgets/?period=2026-12");
     expect(calls[0][1].method).toBe("GET");
     expect(calls[1][0]).toBe("http://api.test/budgets/");
     expect(calls[1][1].method).toBe("POST");

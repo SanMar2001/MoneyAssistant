@@ -64,13 +64,13 @@ function amountError(value: string): ErrorKey | null {
 interface BudgetsManagerProps {
   budgets: Budget[];
   categories: Category[];
-  defaultPeriod: string;
+  month: string;
 }
 
 export function BudgetsManager({
   budgets,
   categories,
-  defaultPeriod,
+  month: shownMonth,
 }: BudgetsManagerProps) {
   const router = useRouter();
   const locale = useLocale();
@@ -83,7 +83,7 @@ export function BudgetsManager({
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState(firstCategoryId);
-  const [period, setPeriod] = useState(defaultPeriod);
+  const [period, setPeriod] = useState(shownMonth);
   const [amount, setAmount] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export function BudgetsManager({
   function resetForm() {
     setEditingId(null);
     setCategoryId(firstCategoryId);
-    setPeriod(defaultPeriod);
+    setPeriod(shownMonth);
     setAmount("");
     setFieldErrors({});
     setFormError(null);
@@ -170,7 +170,12 @@ export function BudgetsManager({
       return;
     }
     resetForm();
-    router.refresh();
+    if (body.period === shownMonth) {
+      router.refresh();
+    } else {
+      // Saved in another month: go there, or the budget would seem lost.
+      router.push(`/budgets?month=${body.period}`);
+    }
   }
 
   async function handleDelete(budget: Budget) {
@@ -304,7 +309,7 @@ export function BudgetsManager({
         {budgets.length === 0 ? (
           <EmptyState
             description={t.emptyDescription}
-            title={t.emptyTitle}
+            title={t.emptyTitle(formatMonth(shownMonth, locale))}
           />
         ) : (
           <ul className="rows">
