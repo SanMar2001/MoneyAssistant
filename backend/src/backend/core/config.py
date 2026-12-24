@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,7 +25,28 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        # Validation errors would otherwise print secrets at startup.
+        hide_input_in_errors=True,
     )
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _reject_wildcard_origin(cls, origins: list[str]) -> list[str]:
+        # The API allows credentials, so "*" would trust every site.
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS must list explicit origins, not '*'")
+        return origins
+
+    @model_validator(mode="after")
+    def _require_strong_jwt_secret(self) -> Self:
+        # RFC 7518 3.2: an HMAC key must be at least as long as the hash output.
+        minimum = int(self.jwt_algorithm.removeprefix("HS")) // 8
+        if len(self.jwt_secret_key.encode()) < minimum:
+            raise ValueError(
+                f"JWT_SECRET_KEY must be at least {minimum} bytes "
+                f"for {self.jwt_algorithm}"
+            )
+        return self
 
 
 settings = Settings()

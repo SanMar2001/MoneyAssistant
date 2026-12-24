@@ -39,9 +39,8 @@ class _RawSettings(BaseSettings):
 def _with_database(url: str, database: str) -> str:
     """Swap the database name while preserving the raw URL text.
 
-    ``make_url`` + ``render_as_string`` re-percent-encodes passwords and
-    reintroduces KI-BE-006 (Alembic configparser interpolation). Editing the
-    raw string keeps the original characters intact.
+    ``make_url`` + ``render_as_string`` re-percent-encodes passwords. Editing
+    the raw string keeps the original characters intact.
     """
     parts = urlsplit(url)
     prefix, _, _ = parts.path.rpartition("/")
