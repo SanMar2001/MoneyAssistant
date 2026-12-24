@@ -1,6 +1,7 @@
 import calendar
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -39,6 +40,17 @@ MUTATION_TOOLS = frozenset({CREATE_MOVEMENT})
 
 _PERIOD_PATTERN = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
 _AMOUNT_PATTERN = re.compile(r"^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$")
+# A number as a person types it, with an optional Colombian scale word.
+_WRITTEN_NUMBER_PATTERN = re.compile(
+    r"(\d+(?:[.,'’]\d+)*)(?:\s*(mil|millón|millon|millones|k)\b)?", re.IGNORECASE
+)
+_SCALES = {
+    "mil": 1_000,
+    "k": 1_000,
+    "millón": 1_000_000,
+    "millon": 1_000_000,
+    "millones": 1_000_000,
+}
 _PERIOD_SCHEMA = {
     "type": "string",
     "description": "Mes en formato YYYY-MM. Si se omite se usa el mes actual.",
@@ -152,8 +164,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "amount": {
                         "type": "string",
                         "description": (
-                            "Monto positivo en COP como texto decimal con hasta "
-                            "dos decimales, por ejemplo '20.50'."
+                            "Monto positivo en COP como texto decimal, sin "
+                            "separadores de miles y con punto decimal: "
+                            "'1.200.000' se envía como '1200000.00' y '7,25' "
+                            "como '7.25'."
                         ),
                         "pattern": r"^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$",
                     },
@@ -254,7 +268,10 @@ class CreateMovementArgs(BaseModel):
         value = value.strip()
         if not _AMOUNT_PATTERN.fullmatch(value):
             raise ValueError(
-                "amount must be a positive decimal string with at most 2 decimals"
+                "el monto va sin separadores de miles y con punto decimal (máximo "
+                "2 decimales). Envía la MISMA cifra quitando solo los separadores "
+                "de miles; nunca quites dígitos para que se acepte. Ejemplo: "
+                "'1.200.000' es '1200000.00'"
             )
         amount = Decimal(value)
         if amount <= 0 or amount > Decimal("999999999999.99"):
@@ -272,6 +289,48 @@ class CreateMovementArgs(BaseModel):
         if len(value) > 255:
             raise ValueError("description must be at most 255 characters")
         return value
+
+
+def _written_amounts(texts: Sequence[str]) -> set[Decimal]:
+    """Numbers in the texts, read as COP: three digits after a separator are
+    thousands; one or two are decimals."""
+    amounts = set()
+    for text in texts:
+        for number, scale in _WRITTEN_NUMBER_PATTERN.findall(text):
+            whole, cents = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", number).groups()
+            value = Decimal(f"{re.sub(r'[^0-9]', '', whole)}.{cents or 0}")
+            amounts.add(value * _SCALES.get(scale.lower(), 1))
+    return amounts
+
+
+def _amount_missing_zeros(amount: Decimal, texts: Sequence[str]) -> Decimal | None:
+    """The written number that `amount` is 1,000 or 1,000,000 times smaller than.
+
+    Only used to reject a proposal; an amount is never converted.
+    """
+    written = _written_amounts(texts)
+    # A small whole number may be a day or a quantity ("23.000 el día 23"), so
+    # finding it in the text does not prove it is the amount.
+    if amount in written and (amount >= 100 or amount % 1):
+        return None
+    return next(
+        (amount * f for f in (1_000, 1_000_000) if amount * f in written), None
+    )
+
+
+def malformed_amount(arguments_json: str) -> str | None:
+    """The amount of a proposal refused for its format, such as "20.000".
+
+    It tells how large the model read the figure, so a shortened retry in the
+    same turn can be refused even when the person wrote it in words.
+    """
+    try:
+        amount = json.loads(arguments_json)["amount"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(amount, str) or _AMOUNT_PATTERN.fullmatch(amount.strip()):
+        return None
+    return amount
 
 
 @dataclass
@@ -446,7 +505,19 @@ async def _propose_create_movement(
     db: AsyncSession,
     user_id: UUID,
     args: CreateMovementArgs,
+    written_texts: Sequence[str],
 ) -> ToolExecution:
+    written = _amount_missing_zeros(Decimal(args.amount), written_texts)
+    if written is not None:
+        return ToolExecution(
+            result={
+                "error": (
+                    f"Monto rechazado: {args.amount} no es la cifra escrita, que es "
+                    f"{written:.2f}. No se creó ninguna propuesta. Envía la cifra "
+                    "completa o, si tienes dudas, pregunta cuál es el monto."
+                )
+            }
+        )
     categories = await category_service.list_categories(db, user_id)
     category = next(
         (item for item in categories if item.id == args.category_id), None
@@ -525,6 +596,7 @@ async def execute_tool(
     arguments_json: str,
     *,
     today: date,
+    written_texts: Sequence[str] = (),
 ) -> ToolExecution:
     arg_schemas: dict[str, type[BaseModel]] = {
         GET_MONTHLY_SUMMARY: GetMonthlySummaryArgs,
@@ -561,7 +633,7 @@ async def execute_tool(
             result=await _list_movements(db, user_id, args, today)
         )
     assert isinstance(args, CreateMovementArgs)
-    return await _propose_create_movement(db, user_id, args)
+    return await _propose_create_movement(db, user_id, args, written_texts)
 
 
 async def execute_mutation(

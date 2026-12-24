@@ -39,6 +39,11 @@ def build_system_prompt(today: date) -> str:
         "confirmación; explícale al usuario que debe confirmarla en la interfaz "
         "y nunca digas que ya se registró algo. "
         "Las cifras monetarias vienen de las herramientas y están en COP. "
+        "Cuando la persona escribe un monto, un punto o una coma seguidos de tres "
+        "cifras separan miles ('1.200.000' o '1,200,000' son un millón doscientos "
+        "mil); seguidos de una o dos cifras son decimales ('7,25'). En las "
+        "herramientas envía el monto completo, sin separadores de miles y con "
+        "punto decimal ('1200000.00', '7.25'). "
         "Al mostrarlas en tus respuestas usa formato colombiano con punto para "
         "miles y coma para decimales, por ejemplo 1.555.455,00 COP. "
         "Si falta un dato necesario, pide aclaración antes de responder."
@@ -94,6 +99,8 @@ async def _run_turn(
         {"role": "system", "content": build_system_prompt(current_date)},
         *[message.model_dump() for message in request.messages],
     ]
+    # What the person typed; a proposed amount is checked against these figures.
+    written_texts = [m.content for m in request.messages if m.role == "user"]
     tool_rounds = 0
     pending: tools.ProposedAction | None = None
 
@@ -126,7 +133,12 @@ async def _run_turn(
                 call["function"]["name"],
                 call["function"]["arguments"],
                 today=current_date,
+                written_texts=written_texts,
             )
+            if call["function"]["name"] == tools.CREATE_MOVEMENT:
+                refused = tools.malformed_amount(call["function"]["arguments"])
+                if refused is not None:
+                    written_texts.append(refused)
             result = outcome.result
             if outcome.pending_action is not None:
                 if pending is None:

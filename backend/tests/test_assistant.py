@@ -1077,3 +1077,71 @@ async def test_turn_timeout_returns_504_without_pending_action(
     )
     assert count == 0
     assert (await client.get("/movements/", headers=headers)).json()["body"] == []
+
+
+@pytest.mark.parametrize(
+    ("message", "attempts", "expected"),
+    [
+        # Refused as "20.000", shortened, then right: the shortened one must lose.
+        ("Gasté 20.000", ["20.000", "20.00", "20000.00"], "20000.00"),
+        ("Gasté 35000", ["35.00"], None),
+        ("Gasté 35.000", ["35.00"], None),
+        ("Gasté 20,000", ["20.00"], None),
+        ("Gasté 1.500.000", ["1500.00"], None),
+        ("Gasté 1'500.000", ["1.50"], None),
+        ("Gasté 20 mil", ["20.00"], None),
+        ("Gasté 1,5 millones", ["1.50"], None),
+        # The day of the month is not the amount.
+        ("Gasté 23.000 el día 23", ["23.00"], None),
+        # Written in words: the model's own refused figure is the reference.
+        ("Gasté veinte mil", ["20.000", "20.00"], None),
+        ("Gasté 20.000", ["20000"], "20000.00"),
+        ("Gasté 35000", ["35000.00"], "35000.00"),
+        ("Gasté 35 mil", ["35000"], "35000.00"),
+        ("Gasté 12,50", ["12.50"], "12.50"),
+        ("Gasté 12.50", ["12.50"], "12.50"),
+        ("Gasté 12,50", ["12,50", "12.50"], "12.50"),
+        ("Arriendo 2.000.000 y parqueadero 2.000", ["2000"], "2000.00"),
+    ],
+)
+async def test_proposal_amount_never_loses_zeros(
+    client, create_user_fixture, auth_headers, monkeypatch, message, attempts, expected
+):
+    await create_user_fixture(email="alice@example.com")
+    headers = await auth_headers("alice@example.com")
+    category = await _create_category(client, headers, "Food")
+    account_id = await _first_account_id(client, headers)
+    calls = [
+        _assistant_tool_call(
+            "create_movement",
+            json.dumps(
+                {
+                    "type": "expense",
+                    "amount": amount,
+                    "category_id": category["id"],
+                    "account_id": account_id,
+                    "occurred_at": "2026-12-23",
+                }
+            ),
+        )
+        for amount in attempts
+    ]
+    monkeypatch.setattr(settings, "ai_max_tool_rounds", len(calls))
+    _install_fake_llm(monkeypatch, *calls, _assistant_text("Listo"))
+
+    response = await client.post(
+        "/assistant/chat",
+        headers=headers,
+        # The amount may come from an earlier turn of the conversation.
+        json={
+            "messages": [
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": "¿En qué categoría?"},
+                {"role": "user", "content": "Food, hoy"},
+            ]
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    pending = response.json()["body"].get("pending_action")
+    assert (pending and pending["arguments"]["amount"]) == expected

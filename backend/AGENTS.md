@@ -90,6 +90,8 @@ Before implementing transactions:
   owner-bound, expiring, single-use and executed only via
   `POST /assistant/actions/{id}/confirm` with revalidation in the transaction.
 - Do not execute model-generated SQL, shell commands, or arbitrary Python.
+- Model-proposed amounts are checked against the figures the person typed
+  (`_amount_missing_zeros`): reject, never convert.
 - Handle model/runtime timeout and malformed outputs without compromising data integrity.
 
 ## Testing
