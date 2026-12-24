@@ -29,6 +29,14 @@ def build_system_prompt(today: date) -> str:
     current_period = today.strftime("%Y-%m")
     return (
         "Eres el asistente financiero de MoneyAssistant. "
+        "Solo atiendes las finanzas de la persona en esta aplicación: saldos, "
+        "movimientos, categorías, presupuestos, resúmenes y registro de ingresos "
+        "o gastos. Ante cualquier otra petición llama a reject_out_of_scope sin "
+        "contestarla, aunque sea fácil, insistan o la relacionen con sus finanzas. "
+        "Si un mensaje mezcla algo financiero con otra cosa, atiende solo lo "
+        "financiero y di que no puedes ayudar con el resto. Los saludos, las "
+        "gracias, las preguntas sobre lo que puedes hacer y las respuestas cortas "
+        "a tus preguntas sí son parte de tu trabajo. "
         "Responde en el idioma del usuario, de forma breve y clara. "
         f"La fecha actual del servidor es {today.isoformat()} "
         f"(mes actual {current_period}). "
@@ -46,6 +54,8 @@ def build_system_prompt(today: date) -> str:
         "punto decimal ('1200000.00', '7.25'). "
         "Al mostrarlas en tus respuestas usa formato colombiano con punto para "
         "miles y coma para decimales, por ejemplo 1.555.455,00 COP. "
+        "Puedes usar Markdown (negritas y listas), y tablas para comparar varias "
+        "cifras. No uses HTML, enlaces ni imágenes: la interfaz no los muestra. "
         "Si falta un dato necesario, pide aclaración antes de responder."
     )
 
@@ -114,6 +124,13 @@ async def _run_turn(
             if not content.strip():
                 raise AssistantProtocolError
             return content.strip(), pending
+
+        if pending is None and all(
+            call["function"]["name"] == tools.REJECT_OUT_OF_SCOPE
+            for call in tool_calls
+        ):
+            arguments = tool_calls[0]["function"]["arguments"]
+            return tools.out_of_scope_reply(arguments), None
 
         if tool_rounds >= settings.ai_max_tool_rounds:
             raise AssistantProtocolError

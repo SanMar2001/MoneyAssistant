@@ -89,6 +89,8 @@ Before implementing transactions:
 - Require explicit confirmation for mutations: `assistant_pending_actions` are
   owner-bound, expiring, single-use and executed only via
   `POST /assistant/actions/{id}/confirm` with revalidation in the transaction.
+- Keep the assistant in scope: off-topic requests go through
+  `reject_out_of_scope`, which answers with a fixed text (ADR-0010).
 - Do not execute model-generated SQL, shell commands, or arbitrary Python.
 - Model-proposed amounts are checked against the figures the person typed
   (`_amount_missing_zeros`): reject, never convert.

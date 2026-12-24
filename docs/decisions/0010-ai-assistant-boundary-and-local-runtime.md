@@ -245,3 +245,16 @@ typed in the conversation, or than a malformed figure the model sent earlier in
 the same turn. It never converts an amount. It cannot check amounts written only
 in words or with spaces as thousands separators, nor other kinds of misreading,
 so the confirmation card remains the control that the person relies on.
+
+## Guardrail de alcance (2026-12-23)
+
+El propietario pidió que el asistente atienda solo las finanzas de la aplicación. El
+prompt define el alcance y el modelo rechaza lo demás llamando a
+`reject_out_of_scope`; el backend responde entonces un texto fijo en español o inglés,
+sin mostrar nada redactado por el modelo ni consultar datos. Si llega junto a una
+petición válida, se atiende esa parte. Depende de que el modelo use la señal: reduce las
+respuestas ajenas, pero no las garantiza, y no sustituye la autorización de las
+herramientas.
+
+Medición con Qwen 3.5 local, 3 repeticiones por caso: 30 de 30 peticiones ajenas
+rechazadas y 36 de 36 válidas atendidas.

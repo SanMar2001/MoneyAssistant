@@ -157,8 +157,11 @@ async def test_chat_replies_with_system_context_and_tools(
     assert today.isoformat() in messages[0]["content"]
     assert today.strftime("%Y-%m") in messages[0]["content"]
     assert messages[1] == {"role": "user", "content": "Hola"}
-    function = tool_definitions[0]["function"]
-    assert function["name"] == "get_monthly_summary"
+    function = next(
+        item["function"]
+        for item in tool_definitions
+        if item["function"]["name"] == "get_monthly_summary"
+    )
     assert function["parameters"]["additionalProperties"] is False
     assert (
         function["parameters"]["properties"]["period"]["pattern"]
@@ -1145,3 +1148,48 @@ async def test_proposal_amount_never_loses_zeros(
     assert response.status_code == 200, response.text
     pending = response.json()["body"].get("pending_action")
     assert (pending and pending["arguments"]["amount"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "language"),
+    [('{"language": "es"}', "es"), ('{"language": "en"}', "en"), ("nope", "es")],
+)
+async def test_out_of_scope_request_gets_the_fixed_reply(
+    client, create_user_fixture, auth_headers, monkeypatch, arguments, language
+):
+    await create_user_fixture(email="alice@example.com")
+    headers = await auth_headers("alice@example.com")
+    # One model answer only: a second call would fail the fake, and whatever the
+    # model wrote next to the refusal must not reach the person.
+    refusal = _assistant_tool_call(tools.REJECT_OUT_OF_SCOPE, arguments)
+    refusal["content"] = "Son 150 millones de km."
+    _install_fake_llm(monkeypatch, refusal)
+
+    response = await client.post(
+        "/assistant/chat",
+        json={"messages": [{"role": "user", "content": "¿Distancia al sol?"}]},
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["body"] == {"reply": tools.OUT_OF_SCOPE_REPLIES[language]}
+
+
+async def test_rejection_next_to_a_real_request_does_not_end_the_turn(
+    client, create_user_fixture, auth_headers, monkeypatch
+):
+    await create_user_fixture(email="alice@example.com")
+    headers = await auth_headers("alice@example.com")
+    both = _assistant_tool_call("get_accounts")
+    both["tool_calls"] += _assistant_tool_call(
+        tools.REJECT_OUT_OF_SCOPE, '{"language": "es"}', call_id="call_2"
+    )["tool_calls"]
+    _install_fake_llm(monkeypatch, both, _assistant_text("Tienes 0 COP."))
+
+    response = await client.post(
+        "/assistant/chat",
+        json={"messages": [{"role": "user", "content": "Saldos y el sol"}]},
+        headers=headers,
+    )
+
+    assert response.json()["body"] == {"reply": "Tienes 0 COP."}
