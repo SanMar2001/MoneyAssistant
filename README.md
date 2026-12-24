@@ -290,7 +290,8 @@ F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline
 security headers/CSP in `frontend/next.config.ts`, app error boundary and 404
 page, critical-flow tests (proxy, server pages, error boundary) and a frontend
 CI workflow (`.github/workflows/ci.yml`, Node 20). The production bundle was
-checked to contain no `.env` secret values.
+checked to contain no `.env` secret values. Since 2026-12-24 the same workflow
+also runs Ruff and the backend tests against a PostgreSQL 18 service container.
 
 ## Current API surface
 

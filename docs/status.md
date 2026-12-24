@@ -141,6 +141,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 | TEST-03 | ✅ | Ownership cruzado cubierto para categorías (`tests/test_categories_db.py`) y movimientos (`tests/test_movements_db.py`): lecturas/edición/borrado ajenos → 404; admin scoped a sus filas. |
 | TEST-04 | ✅ | Precisión/redondeo y agregaciones cubiertos: `ROUND_HALF_UP`, `NUMERIC(14,2)`, límites, serialización exacta y sumas sin error de float (`tests/test_summaries_db.py`). |
 | TEST-05 | ✅ | Migración `upgrade head` + `downgrade base` en BD temporal única, con drop verificado en teardown. |
+| TEST-06 | ✅ | Job `backend` en CI (2026-12-24): `uv sync --locked`, Ruff y pytest contra PostgreSQL 18 como servicio (`.github/workflows/ci.yml`). |
 
 ### 3.4 Frontend
 
