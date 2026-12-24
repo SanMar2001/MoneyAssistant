@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from urllib.parse import unquote, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
@@ -45,6 +46,19 @@ def test_migration_upgrade_and_downgrade(create_temp_database, run_alembic):
     downgrade = run_alembic(["downgrade", "base"], database_url)
     assert downgrade.returncode == 0, downgrade.stderr
     assert not EXPECTED_TABLES & _tables(database_url)
+
+
+def test_migrations_accept_percent_encoded_password(create_temp_database, run_alembic):
+    parts = urlsplit(create_temp_database())
+    # Same credentials with every password byte written as %XX (KI-BE-006).
+    encoded = "".join(f"%{byte:02X}" for byte in unquote(parts.password).encode())
+    host = parts.netloc.rpartition("@")[2]
+    url = urlunsplit(parts._replace(netloc=f"{parts.username}:{encoded}@{host}"))
+
+    # Bare boolean: pytest would print the URL, password included, on failure.
+    upgraded = run_alembic(["upgrade", "head"], url).returncode == 0
+
+    assert upgraded
 
 
 def test_token_version_migration_keeps_existing_users(

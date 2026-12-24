@@ -146,6 +146,9 @@ Contains bearer-token parsing, current-user resolution, and role-check dependenc
 Configuration expects `DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`
 (allowlist: `HS256`/`HS384`/`HS512`), `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`,
 `DB_ECHO` (default `false`), and `CORS_ORIGINS` (JSON array; local dev defaults).
+Startup fails if `CORS_ORIGINS` contains `*` (credentials are allowed) or if
+`JWT_SECRET_KEY` is shorter than the algorithm's hash (32/48/64 bytes);
+configuration errors never print the received values.
 Optional assistant settings: `AI_BASE_URL` / `AI_MODEL` (local
 OpenAI-compatible runtime; unset ⇒ 503 on `/assistant/chat`),
 `AI_TIMEOUT_SECONDS` (per model call, default 60),
@@ -341,10 +344,6 @@ Generated movements expose
 `recurring_movement_id`/`scheduled_occurrence_date` and remain materialized
 after edits or soft-deletion. Category/account deletion returns `409` while
 referenced by an active template or any movement.
-
-Remaining gaps:
-- Self-deactivation / last-active-admin lockout policy (deferred by ADR-0001).
-- Reject wildcard `CORS_ORIGINS` when credentials are enabled; validate JWT secret length at startup.
 
 ## 7. Financial domain design guardrails
 

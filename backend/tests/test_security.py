@@ -22,29 +22,45 @@ def test_jwt_algorithm_setting_is_used(monkeypatch):
         decode_access_token(token)
 
 
+def _settings(**overrides) -> Settings:
+    values = {
+        "database_url": "postgresql+asyncpg://user:pass@localhost/db",
+        "jwt_secret_key": "k" * 32,
+        "jwt_algorithm": "HS256",
+        "jwt_access_token_expire_minutes": 30,
+        **overrides,
+    }
+    return Settings(**values, _env_file=None)
+
+
 def test_unsupported_jwt_algorithm_rejected():
-    with pytest.raises(ValidationError):
-        Settings(
-            database_url="postgresql+asyncpg://user:pass@localhost/db",
-            jwt_secret_key="secret",
-            jwt_algorithm="none",
-            jwt_access_token_expire_minutes=30,
-            _env_file=None,
-        )
+    with pytest.raises(ValidationError, match="jwt_algorithm"):
+        _settings(jwt_algorithm="none")
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "minimum"), [("HS256", 32), ("HS384", 48), ("HS512", 64)]
+)
+def test_short_jwt_secret_rejected_without_leaking_it(algorithm, minimum):
+    short = "s3cr3t-" + "x" * (minimum - 8)
+
+    with pytest.raises(ValidationError, match=f"at least {minimum} bytes") as exc:
+        _settings(jwt_secret_key=short, jwt_algorithm=algorithm)
+
+    assert "s3cr3t" not in str(exc.value)
+    assert "user:pass" not in str(exc.value)
+    _settings(jwt_secret_key=short + "x", jwt_algorithm=algorithm)
+
+
+def test_wildcard_cors_origin_rejected():
+    with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+        _settings(cors_origins=["http://localhost:3000", "*"])
 
 
 def test_db_echo_controlled_by_environment(monkeypatch):
     monkeypatch.setenv("DB_ECHO", "true")
 
-    configured = Settings(
-        database_url="postgresql+asyncpg://user:pass@localhost/db",
-        jwt_secret_key="secret",
-        jwt_algorithm="HS256",
-        jwt_access_token_expire_minutes=30,
-        _env_file=None,
-    )
-
-    assert configured.db_echo is True
+    assert _settings().db_echo is True
 
 
 def test_cors_allows_configured_origin():

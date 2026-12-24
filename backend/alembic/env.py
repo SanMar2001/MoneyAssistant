@@ -19,9 +19,10 @@ from backend.models.user import User  # noqa: F401
 
 config = context.config
 
+# configparser reads "%" as interpolation, so percent-encoded URLs need "%%".
 config.set_main_option(
     "sqlalchemy.url",
-    settings.database_url,
+    settings.database_url.replace("%", "%%"),
 )
 
 if config.config_file_name is not None:

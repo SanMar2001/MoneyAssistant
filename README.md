@@ -149,7 +149,7 @@ The backend settings are loaded from `backend/.env` when commands are run with `
 
 ```dotenv
 DATABASE_URL=postgresql+asyncpg://moneyassistant:change-this-local-password@localhost:5433/moneyassistant
-JWT_SECRET_KEY=replace-with-a-long-random-secret
+JWT_SECRET_KEY=change-me
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 DB_ECHO=false
@@ -164,7 +164,7 @@ CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
 # AI_PENDING_ACTION_TTL_SECONDS=600
 ```
 
-Use values consistent with your own local configuration. Never commit real secrets. `JWT_ALGORITHM` must be one of `HS256`, `HS384`, or `HS512`; both signing and verification use it. `CORS_ORIGINS` is a JSON array. Assistant settings are optional: without `AI_BASE_URL`/`AI_MODEL`, `/assistant/chat` returns 503. Sanitized templates are provided in `.env.example` and `backend/.env.example`.
+Use values consistent with your own local configuration. Never commit real secrets. `JWT_ALGORITHM` must be one of `HS256`, `HS384`, or `HS512`; both signing and verification use it. `JWT_SECRET_KEY` needs at least 32 bytes for `HS256`, 48 for `HS384` and 64 for `HS512`, or the API does not start; generate one with `uv run python -c "import secrets; print(secrets.token_urlsafe(64))"`. `CORS_ORIGINS` is a JSON array of explicit origins; `*` is rejected. Percent-encode special characters in the `DATABASE_URL` password (for example `%40` for `@`). Assistant settings are optional: without `AI_BASE_URL`/`AI_MODEL`, `/assistant/chat` returns 503. Sanitized templates are provided in `.env.example` and `backend/.env.example`.
 
 ### Start PostgreSQL
 
