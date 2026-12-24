@@ -187,7 +187,8 @@ Cada fase se cierra por separado, con pruebas, lint y build en verde en lo que t
 
 Las fases 3 y 4 no dependen de F6 y pueden adelantarse.
 
-**Estado:** fases 1 y 2 y F6 completas (2026-12-23); las demás están pendientes. En la fase 2,
+**Estado:** fases 1 y 2 y F6 completas (2026-12-23) y fase 3 completa (2026-12-24);
+las demás están pendientes. En la fase 2,
 el límite es `AI_TURN_TIMEOUT_SECONDS` (120 s por defecto y como máximo) y el cliente del
 backend espera 130 s en `sendAssistantMessage` y 10 s en las demás llamadas. En las tres pantallas
 de Movimientos, la subnavegación marca la página actual con `aria-current="page"` y el

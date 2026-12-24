@@ -502,12 +502,9 @@ async def _list_movements(
     category_names = {category.id: category.name for category in categories}
     accounts = await account_service.list_accounts(db, user_id)
     account_names = {account.id: account.name for account in accounts}
-    movements = await movement_service.list_movements(db, user_id)
-    in_month = [
-        movement
-        for movement in movements
-        if date_from <= movement.occurred_at <= date_to
-    ]
+    in_month = await movement_service.list_movements(
+        db, user_id, date_from, date_to
+    )
     selected = in_month[: args.limit]
     return {
         "period": period,

@@ -55,6 +55,8 @@ export interface Movement {
   currency: string;
   occurred_at: string;
   created_at: string;
+  // Set when a recurring template generated the movement.
+  recurring_movement_id?: string | null;
 }
 
 // Fields the movements form sends; the amount stays an exact decimal string.
