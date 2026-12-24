@@ -45,3 +45,21 @@ class User(Base):
         nullable=False,
         default=True,
     )
+
+    # Must match the token's `ver` claim; raising it closes every open session.
+    token_version: Mapped[int] = mapped_column(
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    # Consecutive wrong passwords, and the lockout they trigger (ADR-0013).
+    failed_login_attempts: Mapped[int] = mapped_column(
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+    )

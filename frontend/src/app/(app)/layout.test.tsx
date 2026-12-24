@@ -28,6 +28,10 @@ describe("AppLayout", () => {
     expect(
       screen.getByRole("link", { name: "MoneyAssistant" }),
     ).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Password" })).toHaveAttribute(
+      "href",
+      "/password",
+    );
     expect(
       screen.getByRole("button", { name: "Sign out" }),
     ).toBeInTheDocument();

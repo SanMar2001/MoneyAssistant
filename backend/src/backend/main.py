@@ -39,7 +39,11 @@ from backend.exceptions.movement import (
     MovementNotFoundError,
 )
 from backend.exceptions.recurring import InvalidRecurringMovementError
-from backend.exceptions.user import EmailAlreadyExistsError
+from backend.exceptions.user import (
+    EmailAlreadyExistsError,
+    InvalidCurrentPasswordError,
+    LastActiveAdminError,
+)
 
 app = FastAPI(title="MoneyAssistant")
 
@@ -169,6 +173,33 @@ async def email_already_exists_handler(
             "body": {
                 "message": "A user with this email already exists",
             },
+        },
+    )
+
+
+@app.exception_handler(InvalidCurrentPasswordError)
+async def invalid_current_password_handler(
+    _request: Request, _exc: InvalidCurrentPasswordError
+) -> JSONResponse:
+    # Not 401: the frontend reads 401 as an expired session (ADR-0013).
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={
+            "status": status.HTTP_400_BAD_REQUEST,
+            "body": {"message": "Current password is incorrect"},
+        },
+    )
+
+
+@app.exception_handler(LastActiveAdminError)
+async def last_active_admin_handler(
+    _request: Request, _exc: LastActiveAdminError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "status": status.HTTP_409_CONFLICT,
+            "body": {"message": "The last active admin cannot be deactivated"},
         },
     )
 

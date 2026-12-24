@@ -36,9 +36,26 @@ export const en: Messages = {
     errors: {
       emailInvalid: "Enter a valid email address.",
       passwordRequired: "Enter your password.",
-      credentials: "Invalid email or password.",
+      credentials: "Invalid email or password. After 3 failed attempts the account is locked for 5 minutes.",
       invalidRequest: "Enter a valid email and password.",
       fallback: "Could not sign in. Try again.",
+    },
+  },
+  password: {
+    title: "Password",
+    description: "Changing it closes your other sessions; this one stays open.",
+    current: "Current password",
+    next: "New password",
+    confirmation: "Confirm the new password",
+    hint: "8 to 128 characters; it cannot be only spaces.",
+    submit: "Change password",
+    saved: "Password updated. Your other sessions were closed.",
+    errors: {
+      currentRequired: "Enter your current password.",
+      wrong_current_password: "The current password is not correct.",
+      invalid_password: "Use 8 to 128 characters, not only spaces.",
+      mismatch: "The passwords do not match.",
+      fallback: "Could not change the password. Try again.",
     },
   },
   common: {

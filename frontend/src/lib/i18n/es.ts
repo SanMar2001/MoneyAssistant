@@ -35,9 +35,26 @@ export const es = {
     errors: {
       emailInvalid: "Escribe un correo electrónico válido.",
       passwordRequired: "Escribe tu contraseña.",
-      credentials: "El correo o la contraseña no son correctos.",
+      credentials: "El correo o la contraseña no son correctos. Tras 3 intentos fallidos, la cuenta se bloquea durante 5 minutos.",
       invalidRequest: "Escribe un correo y una contraseña válidos.",
       fallback: "No se pudo iniciar sesión. Inténtalo de nuevo.",
+    },
+  },
+  password: {
+    title: "Contraseña",
+    description: "Al cambiarla se cierran tus demás sesiones; esta sigue abierta.",
+    current: "Contraseña actual",
+    next: "Contraseña nueva",
+    confirmation: "Confirma la contraseña nueva",
+    hint: "De 8 a 128 caracteres; no puede tener solo espacios.",
+    submit: "Cambiar contraseña",
+    saved: "Contraseña actualizada. Se cerraron tus demás sesiones.",
+    errors: {
+      currentRequired: "Escribe tu contraseña actual.",
+      wrong_current_password: "La contraseña actual no es correcta.",
+      invalid_password: "Usa de 8 a 128 caracteres y no solo espacios.",
+      mismatch: "Las contraseñas no coinciden.",
+      fallback: "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
     },
   },
   common: {

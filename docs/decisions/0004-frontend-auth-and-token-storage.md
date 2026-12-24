@@ -135,7 +135,8 @@ reads the token.
 - [x] Backend remains the authorization authority; `proxy.ts` is UX only.
 - [x] `401` and `403` are handled distinctly.
 - [x] F7 (2026-12-17): baseline CSP and security headers in `next.config.ts`; strict nonce-based CSP remains a future improvement because Next.js inline bootstrap scripts still require `'unsafe-inline'`.
-- [ ] Refresh/revocation and CSRF double-submit token (deferred; new ADR).
+- [x] Changing or resetting a password revokes every earlier token ([ADR-0013](0013-password-change-and-admin-protection.md), 2026-12-24).
+- [ ] Refresh/revocation on logout and CSRF double-submit token (deferred; new ADR).
 
 ## Implementation status
 

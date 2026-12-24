@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AppNav, MovementsNav } from "@/components/app-nav";
+import { AppNav, MovementsNav, PasswordLink } from "@/components/app-nav";
 import { LanguageSelector } from "@/components/language-selector";
 import { Mark } from "@/components/line-art";
 import { LogoutButton } from "@/components/logout-button";
@@ -31,14 +31,15 @@ export default async function AppLayout({
           href="/"
         >
           <Mark />
-          <span className="max-[419px]:sr-only">MoneyAssistant</span>
+          <span className="max-[519px]:sr-only">MoneyAssistant</span>
         </Link>
         <div className="col-span-2 row-start-2 pt-1 lg:pt-0">
           <AppNav />
         </div>
-        <div className="flex items-center gap-1 lg:mt-auto lg:-ml-3 lg:flex-col lg:items-start lg:gap-3">
+        <div className="flex items-center gap-1 max-lg:flex-wrap max-lg:justify-end lg:mt-auto lg:-ml-3 lg:flex-col lg:items-start lg:gap-3">
           <ThemeSelector />
           <LanguageSelector />
+          <PasswordLink />
           <LogoutButton />
         </div>
       </header>

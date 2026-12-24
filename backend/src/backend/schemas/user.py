@@ -1,25 +1,37 @@
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import AfterValidator, BaseModel, EmailStr
 
 MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128
+
+
+def validate_password(value: str) -> str:
+    """Rules for new passwords only; login must keep accepting older ones."""
+    if (
+        not MIN_PASSWORD_LENGTH <= len(value) <= MAX_PASSWORD_LENGTH
+        or not value.strip()
+    ):
+        raise ValueError(
+            f"Password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} "
+            "characters and must not be whitespace-only"
+        )
+    return value
+
+
+NewPassword = Annotated[str, AfterValidator(validate_password)]
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: NewPassword
     full_name: str | None
 
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, value: str) -> str:
-        """Require minimum length and at least one non-whitespace character."""
-        if len(value) < MIN_PASSWORD_LENGTH or not value.strip():
-            raise ValueError(
-                f"Password must be at least {MIN_PASSWORD_LENGTH} characters "
-                "and must not be whitespace-only"
-            )
-        return value
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: NewPassword
 
 
 class UserResponse(BaseModel):

@@ -28,6 +28,8 @@ async def login(
             detail="Invalid email or password",
         )
 
-    access_token = create_access_token({"sub": str(user.id)})
+    access_token = create_access_token(
+        {"sub": str(user.id), "ver": user.token_version}
+    )
 
     return TokenResponse(access_token=access_token)

@@ -5,7 +5,9 @@
 - **Deciders:** Project owner
 - **Relates to:** ADR-0001, ADR-0004, ADR-0011, KI-BE-003, KI-BE-009, BE-ADM-01
 
-> Aceptado el 2026-12-23, todavía sin implementar. El alcance está en
+> Aceptado el 2026-12-23 e implementado el 2026-12-24 (migración `f3a7c1e85d29`), con los
+> [criterios de salida](#criterios-de-salida) verificados. El detalle está en
+> [status.md](../status.md). "Contexto" describe el código anterior. El alcance está en
 > [Decisiones del propietario](#decisiones-del-propietario-2026-12-23).
 
 ## Contexto
@@ -78,7 +80,7 @@ Verificado en el código actual:
 ## Fuera de alcance
 
 Pantalla "Usuarios", reactivar o restablecer por HTTP, cambiar roles, recuperación por
-correo, registro público, refresh tokens, revocar al cerrar sesión y límite de intentos.
+correo, registro público, refresh tokens, revocar al cerrar sesión y límite de intentos por dirección IP.
 
 ## Alternativas consideradas
 
@@ -94,8 +96,8 @@ correo, registro público, refresh tokens, revocar al cerrar sesión y límite d
 
 - Se cierran KI-BE-003 y KI-BE-009.
 - La verificación no agrega consultas: cada petición ya carga el usuario.
-- Sin límite de intentos, quien tenga una sesión abierta puede probar contraseñas
-  actuales, igual que hoy en el inicio de sesión. Es un riesgo aceptado de esta fase.
+- El cambio de contraseña no tiene límite de intentos: quien tenga una sesión abierta
+  puede probar contraseñas actuales. Es un riesgo aceptado de esta fase.
 - Restablecer la contraseña de otra persona requiere acceso al servidor.
 
 ## Criterios de salida
@@ -114,3 +116,15 @@ correo, registro público, refresh tokens, revocar al cerrar sesión y límite d
 2. Cambiar la contraseña cierra las demás sesiones.
 3. La recuperación es un comando del servidor.
 4. Las contraseñas nuevas tienen de 8 a 128 caracteres.
+
+## Enmienda (2026-12-24): bloqueo del inicio de sesión
+
+- Tres contraseñas incorrectas seguidas bloquean la cuenta durante 5 minutos (columnas
+  `users.failed_login_attempts` y `users.locked_until`, migración `a9d4e7b20c61`). Un
+  inicio correcto reinicia la cuenta de fallos.
+- Una cuenta bloqueada responde el mismo 401 que una contraseña incorrecta, para no
+  revelar qué correos existen. El mensaje del frontend informa la regla.
+- El comando de recuperación también quita el bloqueo. Las sesiones abiertas no se ven
+  afectadas.
+- Riesgo aceptado: quien conozca un correo puede bloquear esa cuenta repetidamente,
+  incluida la del único admin.

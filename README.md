@@ -21,7 +21,8 @@ MoneyAssistant is a local-first personal finance assistant in development. The l
 - JWT access-token creation and bearer-token validation utilities.
 - User model, password hashing/verification, user service, and initial user endpoints.
 - Admin-only user listing and deactivation, real HTTP 401 login failures, settings-driven JWT/CORS/DB echo, and centralized duplicate-email handling.
-- CLI bootstrap for the first admin (no HTTP endpoint).
+- CLI bootstrap for the first admin and CLI account recovery (no HTTP endpoints).
+- Own password change at `/password` that closes the person's other sessions, and protection of the last active admin ([ADR-0013](docs/decisions/0013-password-change-and-admin-protection.md)).
 - Focused backend tests for auth, authorization, JWT, CORS, deactivation, and password validation.
 - Owner-scoped Category CRUD (create/list/update/delete) with per-user name uniqueness and a 409 when deleting a category that any movement references.
 - Owner-scoped Movement CRUD (create/list/update/soft delete) with `ROUND_HALF_UP` money quantization to `NUMERIC(14,2)`, `COP`-only currency validation, event-date validation, and the same-user category invariant.
@@ -200,6 +201,16 @@ uv run python -m backend.cli.bootstrap_admin --email admin@example.com
 
 Omit `--password` to be prompted without echo. The command refuses if an admin already exists.
 
+### Recover an account
+
+From `backend/`, for any account, including an inactive admin:
+
+```bash
+uv run python -m backend.cli.reset_password --email admin@example.com
+```
+
+It prompts twice for the new password without echo, reactivates the account and closes its open sessions. The password cannot be passed as an argument.
+
 ### Run the API
 
 ```bash
@@ -218,7 +229,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Backend last verified: `186 passed` and `All checks passed!` (2026-12-23). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
+Backend last verified: `208 passed` and `All checks passed!` (2026-12-24). A real-LLM HTTP E2E of the completed B7 flow also passed on 2026-12-22 against the local Qwen 3.5 runtime with a disposable isolated database migrated to head (unauthenticated 401; all five read-only tools owner-scoped with exact figures `1234.56`/`234.56`/`1000.00`/`500.00`/`265.44`; proposal without movement write; foreign confirmation 404; explicit confirmation created exactly one movement; replay 409 without duplication; expiration 410; domain revalidation 422 with rollback and unconsumed action; 16 real model requests observed through a logging proxy). The disposable database was dropped afterwards and the development database was untouched. Frontend displays all amounts in Colombian COP style (dot thousands, comma decimals) and was re-verified with 247 tests, lint and build passing (2026-12-22).
 
 ### Frontend
 
@@ -261,7 +272,7 @@ exact decimal strings (at most two decimals in the UI) and are never parsed as
 floats; they are formatted for display only in `src/lib/format.ts` (dot
 thousands, comma decimals, e.g. `1.555.455,00`). Date/category/type filters run
 in the client because the backend list route has no filters or pagination.
-Frontend lint/test/build was verified green with 334 tests (2026-12-23). The B6 budget/recurring UI was verified with
+Frontend lint/test/build was verified green with 363 tests (2026-12-24). The B6 budget/recurring UI was verified with
 automated RTL and Route Handler tests; manual browser E2E against a live backend
 is still pending. The B5.1 E2E flow was verified end-to-end in Chrome headless
 against a real backend with an isolated/disposable database migrated to
@@ -271,7 +282,7 @@ disposable database was removed afterwards.
 
 The F5 monthly dashboard was visually reviewed by the project owner on
 2026-12-14 against an isolated local E2E database with synthetic November and
-December 2026 movements. Frontend test/lint/build pass (334 tests, including
+December 2026 movements. Frontend test/lint/build pass (363 tests, including
 F5/budget-panel tests in `frontend/src/app/(app)/page.test.tsx`).
 
 F7 hardening (2026-12-17): manual a11y audit in `docs/a11y-audit.md`, baseline
@@ -289,9 +300,10 @@ This is a description of routes found in the current code, not a promise of stab
 | GET | `/health` | Basic health response |
 | POST | `/auth/login` | Verify credentials; 401 on failure, `TokenResponse` on success |
 | GET | `/users/me` | Return the authenticated user's profile |
+| POST | `/users/me/password` | Change your own password; 200 with a new `TokenResponse` (earlier tokens → 401); wrong current password → 400; invalid new password → 422 |
 | POST | `/users/` | Create a user; ADMIN only |
 | GET | `/users/` | List users; ADMIN only |
-| DELETE | `/users/{user_id}` | Deactivate a user (`active=false`); ADMIN only; hard delete is not exposed |
+| DELETE | `/users/{user_id}` | Deactivate a user (`active=false`); ADMIN only; the last active admin → 409; hard delete is not exposed |
 | POST | `/categories/` | Create a category for the authenticated user; 201 |
 | GET | `/categories/` | List only the authenticated user's categories; 200 |
 | PATCH | `/categories/{category_id}` | Rename the authenticated user's category; 200; missing/foreign → 404, duplicate → 409 |
@@ -322,7 +334,7 @@ Login failures use real HTTP 401. Admin routes require authentication and the AD
 
 ## Data model snapshot
 
-- **User:** UUID, optional full name, unique email, password hash, role, created timestamp, active flag.
+- **User:** UUID, optional full name, unique email, password hash, role, created timestamp, active flag, `token_version` (raised to close every session), failed login count and lock expiry (3 wrong passwords lock the account for 5 minutes; `reset_password` unlocks it).
 - **Category:** UUID, owner (`user_id`), and name; unique per owner (`user_id`, `name`).
 - **Account:** UUID, owner (`user_id`), name (unique per owner), default flag, `opening_balance` (`NUMERIC(14,2)`); `balance` is derived from non-deleted movements, never stored.
 - **Movement:** UUID, owner (`user_id`), income/expense/transfer type, nullable category reference, account reference, nullable transfer destination account reference, optional description, `amount` (`NUMERIC(14,2)`), `currency` (default `COP`), `occurred_at`, `created_at`, and nullable `deleted_at`. Transfers have source/destination accounts, no category, and are excluded from summaries. Recurring-generated movements also carry `recurring_movement_id` and `scheduled_occurrence_date` (unique together, both null for ordinary movements).
