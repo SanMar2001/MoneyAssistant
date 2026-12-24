@@ -87,6 +87,10 @@ class RecurringMovementResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class RecurringDueResponse(BaseModel):
+    due_count: int
+
+
 class RecurringGenerationResponse(BaseModel):
     generated_count: int
     movements: list[MovementResponse]

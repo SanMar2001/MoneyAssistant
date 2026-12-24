@@ -284,6 +284,7 @@ async def test_recurring_routes_require_authentication(client):
                 "start_date": "2024-01-01",
             },
         ),
+        ("get", "/recurring-movements/due", None),
         ("post", "/recurring-movements/generate", None),
         ("get", f"/recurring-movements/{template_id}", None),
         (
@@ -589,6 +590,61 @@ async def test_generation_is_owner_scoped(
     assert len(
         (await client.get("/movements/", headers=alice)).json()["body"]
     ) == 2
+
+
+async def test_due_count_matches_generation_without_writing(
+    client, create_user_fixture, auth_headers
+):
+    async def due(headers):
+        response = await client.get("/recurring-movements/due", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()["body"]
+
+    await create_user_fixture(email="alice@example.com")
+    await create_user_fixture(email="bob@example.com")
+    alice = await auth_headers("alice@example.com")
+    bob = await auth_headers("bob@example.com")
+    food = await _create_category(client, alice)
+    account_id = await _default_account_id(client, alice)
+    assert await due(alice) == {"due_count": 0}
+
+    await _create_template(
+        client, alice, food["id"], account_id,
+        start_date="2024-01-31", end_date="2024-03-31",
+    )
+    await _create_template(
+        client, alice, food["id"], account_id, start_date="2999-01-01",
+    )
+    assert await due(alice) == {"due_count": 3}
+    assert await due(alice) == {"due_count": 3}
+    assert await due(bob) == {"due_count": 0}
+    assert (await client.get("/movements/", headers=alice)).json()["body"] == []
+
+    generated = await _generate(client, alice)
+    assert generated["generated_count"] == 3
+    assert await due(alice) == {"due_count": 0}
+
+    # A soft-deleted occurrence is not generated again, so it is not due either.
+    await client.delete(
+        f"/movements/{generated['movements'][0]['id']}", headers=alice
+    )
+    assert await due(alice) == {"due_count": 0}
+
+    # Partly generated: only the missing month counts. Deactivated: none do.
+    partial = await _create_template(
+        client, alice, food["id"], account_id,
+        start_date="2024-01-31", end_date="2024-01-31",
+    )
+    await _generate(client, alice)
+    patched = await client.patch(
+        f"/recurring-movements/{partial['id']}",
+        json={"end_date": "2024-02-29"},
+        headers=alice,
+    )
+    assert patched.status_code == 200, patched.text
+    assert await due(alice) == {"due_count": 1}
+    await client.delete(f"/recurring-movements/{partial['id']}", headers=alice)
+    assert await due(alice) == {"due_count": 0}
 
 
 async def test_concurrent_generation_never_duplicates_occurrences(

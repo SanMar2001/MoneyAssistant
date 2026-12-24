@@ -6,6 +6,7 @@ import type { MovementSummary } from "@/lib/api/types";
 
 const mocks = vi.hoisted(() => ({
   getSessionToken: vi.fn(),
+  getDueRecurringMovements: vi.fn(),
   getMovementSummary: vi.fn(),
   listAccounts: vi.fn(),
   listBudgets: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("@/lib/api/client", async () => {
     await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client");
   return {
     ...actual,
+    getDueRecurringMovements: mocks.getDueRecurringMovements,
     getMovementSummary: mocks.getMovementSummary,
     listAccounts: mocks.listAccounts,
     listBudgets: mocks.listBudgets,
@@ -103,6 +105,7 @@ async function renderHome(month?: string) {
 beforeEach(() => {
   mocks.getSessionToken.mockReset();
   mocks.getMovementSummary.mockReset();
+  mocks.getDueRecurringMovements.mockReset().mockResolvedValue({ due_count: 0 });
   mocks.listAccounts.mockReset().mockResolvedValue([
     {
       id: "a1",
@@ -369,7 +372,50 @@ describe("Home monthly summary", () => {
     ).toBeInTheDocument();
   });
 
+  it("announces due recurring movements only when there are some", async () => {
+    await renderHome("2026-12");
+    expect(screen.queryByText(/recurrentes? pendientes?/)).not.toBeInTheDocument();
+    cleanup();
+
+    mocks.getDueRecurringMovements.mockResolvedValueOnce({ due_count: 1 });
+    await renderHome("2026-12");
+    expect(
+      screen.getByRole("region", {
+        name: "Hay 1 movimiento recurrente pendiente",
+      }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    mocks.getDueRecurringMovements.mockResolvedValueOnce({ due_count: 3 });
+    await renderHome("2026-12");
+    const notice = screen.getByRole("region", {
+      name: "Hay 3 movimientos recurrentes pendientes",
+    });
+    expect(
+      within(notice).getByRole("link", { name: "Revisar y generar" }),
+    ).toHaveAttribute("href", "/recurring-movements");
+  });
+
+  it("keeps the rest of the page if the due count fails", async () => {
+    mocks.getDueRecurringMovements.mockRejectedValueOnce(
+      new ApiError("http", 500, "failed"),
+    );
+    await renderHome("2026-12");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No se pudieron consultar los recurrentes",
+    );
+    expect(
+      screen.getByRole("region", { name: "Totales de diciembre de 2026" }),
+    ).toHaveTextContent("COP 480.000,00");
+    expect(
+      screen.getByRole("region", { name: "Saldos actuales" }),
+    ).toHaveTextContent("Efectivo");
+  });
+
   it.each([
+    ["due recurring movements", mocks.getDueRecurringMovements],
     ["accounts", mocks.listAccounts],
     ["budgets", mocks.listBudgets],
   ])("redirects to expiry when %s return 401", async (_name, load) => {

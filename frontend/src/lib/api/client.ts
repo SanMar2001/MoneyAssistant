@@ -14,6 +14,7 @@ import type {
   Movement,
   MovementInput,
   MovementSummary,
+  RecurringDue,
   RecurringGenerationResult,
   RecurringMovement,
   RecurringMovementInput,
@@ -434,6 +435,17 @@ export async function deactivateRecurringMovement(
     `/recurring-movements/${encodeURIComponent(id)}`,
     { method: "DELETE", token },
   );
+}
+
+// Read-only: how many movements generateRecurringMovements would create now.
+export async function getDueRecurringMovements(
+  token: string,
+): Promise<RecurringDue> {
+  const response = await request<ApiResponse<RecurringDue>>(
+    "/recurring-movements/due",
+    { token },
+  );
+  return response.body;
 }
 
 export async function generateRecurringMovements(

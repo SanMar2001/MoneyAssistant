@@ -8,7 +8,7 @@
 > Aceptado el 2026-12-23. La fase 1 quedó completa el 2026-12-23: navegación y
 > subnavegación (sección 1), idioma (ver la
 > [enmienda](#enmienda-2026-12-23-interfaz-bilingüe)) y tema (sección 3). La fase 2 y F6
-> (con el destino Asistente) también están completas, igual que las fases 3 y 4 (2026-12-24); solo queda la fase 5, aplazada. La sección "Contexto" describe el código anterior a la fase 1.
+> (con el destino Asistente) también están completas, igual que las fases 3, 4 y 5 (2026-12-24). La sección "Contexto" describe el código anterior a la fase 1.
 
 ## Contexto
 
@@ -112,7 +112,7 @@ propietario.
 | A | Límite total por turno en `POST /assistant/chat` (por ejemplo, `AI_TURN_TIMEOUT_SECONDS`, 120 s), que responde 504 sin guardar la acción | Hoy el peor caso ronda 300 s | Antes de F6 |
 | B | `GET /movements/` acepta `date_from`, `date_to`, `type`, `category_id` y `account_id`, todos opcionales | Hoy no acepta ningún parámetro | Independiente |
 | C | `GET /budgets/` acepta `period` opcional | Hoy devuelve todos los meses | Independiente |
-| D (aplazado) | Consulta de solo lectura con la cantidad de recurrentes vencidos sin generar | Hoy solo se sabe al generarlos | Aplazado |
+| D | `GET /recurring-movements/due`: consulta de solo lectura con la cantidad de recurrentes vencidos sin generar | Antes solo se sabía al generarlos | Independiente |
 
 - **B:** sin parámetros, la respuesta es la actual. El rango es inclusivo y, si
   está invertido, devuelve 422, igual que `/movements/summary`. `account_id`
@@ -183,12 +183,13 @@ Cada fase se cierra por separado, con pruebas, lint y build en verde en lo que t
 | **F6. Asistente** | Pantalla `/assistant` y sus Route Handlers, según ADR-0010 y la sección 5 | Los del roadmap, más recorte de historial, reintento tras confirmación incierta y recorrido real con el modelo local | — |
 | **3. Movimientos por mes** | Cambio B, mes y filtros en la URL, marca de recurrente | Pruebas de cada filtro, rango invertido y aislamiento entre propietarios; sin parámetros no cambia la respuesta; el navegador ya no recibe todo el historial | Después |
 | **4. Inicio y Presupuestos** | Saldos por cuenta en Inicio; cambio C y vista mensual | Saldos idénticos a los del backend; fallo de cuentas aislado; pruebas de `period` | Después |
-| **5. Aviso de recurrentes (aplazada)** | Cambio D y aviso en Inicio | El número coincide con lo que genera la acción; consultar no escribe datos | Fuera del alcance actual |
+| **5. Aviso de recurrentes** | Cambio D y aviso en Inicio | El número coincide con lo que genera la acción; consultar no escribe datos | Después |
 
 Las fases 3 y 4 no dependen de F6 y pueden adelantarse.
 
-**Estado:** fases 1 y 2 y F6 completas (2026-12-23) y fases 3 y 4 completas (2026-12-24);
-la fase 5 sigue aplazada. En la fase 2,
+**Estado:** fases 1 y 2 y F6 completas (2026-12-23) y fases 3, 4 y 5 completas (2026-12-24).
+En la fase 5, el aviso solo enlaza a Recurrentes: generar sigue siendo una acción explícita
+en esa pantalla (ADR-0009). En la fase 2,
 el límite es `AI_TURN_TIMEOUT_SECONDS` (120 s por defecto y como máximo) y el cliente del
 backend espera 130 s en `sendAssistantMessage` y 10 s en las demás llamadas. En las tres pantallas
 de Movimientos, la subnavegación marca la página actual con `aria-current="page"` y el
@@ -204,7 +205,8 @@ destino principal se marca como sección activa con `aria-current="true"`.
 5. El formulario de movimientos empieza en "Gasto".
 6. Escribir montos como se muestran (`1.555.455,00`) queda para después; se sigue
    aceptando solo punto decimal.
-7. El aviso de recurrentes vencidos (cambio D y fase 5) queda para después.
+7. El aviso de recurrentes vencidos (cambio D y fase 5) queda para después. *(Retomado e
+   implementado el 2026-12-24.)*
 8. En la primera versión de F6 se acepta perder la conversación al cambiar de
    pantalla.
 9. El turno del asistente tiene un máximo de 120 s.

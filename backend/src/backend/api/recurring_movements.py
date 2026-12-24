@@ -10,6 +10,7 @@ from backend.models.user import User
 from backend.schemas.common import ApiResponse
 from backend.schemas.movement import MovementResponse
 from backend.schemas.recurring import (
+    RecurringDueResponse,
     RecurringGenerationResponse,
     RecurringMovementCreate,
     RecurringMovementResponse,
@@ -74,6 +75,18 @@ async def generate_recurring_movements_endpoint(
         movements=[MovementResponse.model_validate(item) for item in movements],
     )
     return {"status": status.HTTP_200_OK, "body": result}
+
+
+# Declared before "/{recurring_id}" so "due" is not read as an id.
+@router.get("/due", response_model=ApiResponse[RecurringDueResponse])
+async def count_due_recurring_movements_endpoint(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    due_count = await recurring_service.count_due_movements(
+        db, current_user.id
+    )
+    return {"status": status.HTTP_200_OK, "body": {"due_count": due_count}}
 
 
 @router.get(

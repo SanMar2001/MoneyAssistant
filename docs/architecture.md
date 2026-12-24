@@ -222,6 +222,7 @@ occurrences through `min(end_date, today)` using a unique
 `ON CONFLICT DO NOTHING` so repeated or concurrent requests never duplicate an
 occurrence. Soft-deleted or edited generated movements stay materialized and
 are not recreated; active templates block category/account deletion with 409.
+`count_due_movements` counts the same missing occurrences without writing.
 `assistant_service.py` builds the system context (including the current server
 month), runs the bounded model/tool loop against the local OpenAI-compatible
 runtime, and keeps the tool allowlist in `ai/tools.py`: read-only
@@ -334,7 +335,9 @@ income/expense templates (`transfer` and invalid schedules/amounts/foreign
 references → `422`; missing/foreign/deactivated → `404`); `PATCH` cannot change
 `type`/`start_date`. `POST /recurring-movements/generate` explicitly creates
 missing due occurrences through `min(end_date, today)` and returns
-`generated_count` plus the newly created movements. Generated movements expose
+`generated_count` plus the newly created movements; the read-only
+`GET /recurring-movements/due` returns how many it would create (`due_count`).
+Generated movements expose
 `recurring_movement_id`/`scheduled_occurrence_date` and remain materialized
 after edits or soft-deletion. Category/account deletion returns `409` while
 referenced by an active template or any movement.
@@ -613,6 +616,8 @@ F5 implements the monthly dashboard per [ADR-0006](decisions/0006-dashboard-mont
   `/accounts/` for each account's current balance, labelled as independent of the
   month and never added up (ADR-0011). Each section isolates its own load errors
   from the summary; the budgets link opens `/budgets` in the same month.
+- When `GET /recurring-movements/due` reports pending occurrences, a notice shows how
+  many and links to `/recurring-movements`; it never generates them (ADR-0011).
 
 B6 frontend adds budgets and recurring movements (2026-12-22):
 
@@ -656,7 +661,7 @@ F7 hardens the frontend (2026-12-17):
 
 Implemented frontend scope and later phases:
 - Dashboard and summaries (F5) on top of the backend `/movements/summary` (implemented per ADR-0006).
-- Budgets, recurring movements and selected-month dashboard budget progress (B6/ADR-0009) implemented in backend/API and frontend with automated tests; manual browser E2E pending.
+- Budgets, recurring movements and selected-month dashboard budget progress (B6/ADR-0009) implemented in backend/API and frontend with automated tests and a browser walkthrough (2026-12-24).
 - Hardening (F7) implemented; baseline CSP keeps `'unsafe-inline'` until a per-request nonce strategy is added.
 - Assistant amounts (KI-BE-010, 2026-12-23): `create_movement` refuses a proposal 1,000 or 1,000,000 times smaller than a figure typed in the conversation; it never converts amounts.
 - Assistant UI (F6) implemented (2026-12-23) over the B7 backend (read-only tools plus persisted single-use mutation confirmation, migration `e5b1d9c3a742`), with automated tests and a browser walkthrough against the real local Qwen 3.5 runtime and a disposable database.
@@ -697,7 +702,7 @@ ADRs live under `docs/decisions/`. Recorded:
 - [ADR-0006](decisions/0006-dashboard-monthly-summary.md): monthly dashboard scope and month navigation (F5; implemented and visually verified).
 - [ADR-0007](decisions/0007-accounts-and-movement-classification.md): owner-scoped cash/bank accounts and ordinary income/expense classification (B5 implemented and portal flow confirmed).
 - [ADR-0008](decisions/0008-account-balances-and-transfers.md): opening balances, derived account balance/history and transfers between own accounts (accepted; B5.1 implemented and E2E-verified, closed 2026-12-18).
-- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, manual E2E pending).
+- [ADR-0009](decisions/0009-budgets-and-recurring-transactions.md): explicit monthly category budgets with derived progress and monthly recurring income/expense templates with explicit idempotent materialization (accepted 2026-12-18; backend/API implemented 2026-12-18; frontend UI + dashboard budget panel implemented 2026-12-22, browser walkthrough 2026-12-24).
 - [ADR-0010](decisions/0010-ai-assistant-boundary-and-local-runtime.md): local OpenAI-compatible assistant boundary, typed service-backed tool allowlist, failure isolation and explicit confirmation for mutations (accepted 2026-12-22; B7 backend complete with read-only tools, `create_movement` pending-action confirmation and migration `e5b1d9c3a742`; full B7 E2E verified over HTTP with the real local runtime, plus mocked tests; F6 UI implemented).
 - [ADR-0012](decisions/0012-design-system.md): design tokens, visual direction and presentational assistant components; replaces parts of ADR-0005 (accepted 2026-12-23).
 - [ADR-0013](decisions/0013-password-change-and-admin-protection.md): own password change, session invalidation via a user token version, last-admin protection and CLI account recovery; amends ADR-0004 (accepted 2026-12-23; implemented 2026-12-24).

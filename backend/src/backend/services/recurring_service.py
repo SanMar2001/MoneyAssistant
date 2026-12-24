@@ -204,11 +204,10 @@ async def deactivate_recurring_movement(
     return True
 
 
-async def generate_due_movements(
-    db: AsyncSession,
-    user_id: UUID,
-    today: date | None = None,
-) -> list[Movement]:
+async def _missing_occurrences(
+    db: AsyncSession, user_id: UUID, today: date | None
+) -> list[tuple[RecurringMovement, date]]:
+    """Due occurrences not materialized yet; shared by the count and generation."""
     today = today or date.today()  # noqa: DTZ011 - match movement occurred_at default.
     templates = await db.scalars(
         select(RecurringMovement)
@@ -236,29 +235,46 @@ async def generate_due_movements(
         for recurring_id, occurrence_date in existing_result
     }
 
+    return [
+        (template, occurrence)
+        for template in templates
+        for occurrence in _scheduled_dates(template, today)
+        if (template.id, occurrence) not in existing
+    ]
+
+
+async def count_due_movements(
+    db: AsyncSession, user_id: UUID, today: date | None = None
+) -> int:
+    return len(await _missing_occurrences(db, user_id, today))
+
+
+async def generate_due_movements(
+    db: AsyncSession,
+    user_id: UUID,
+    today: date | None = None,
+) -> list[Movement]:
     now = datetime.now(UTC)
-    rows = []
-    for template in templates:
-        for occurrence in _scheduled_dates(template, today):
-            if (template.id, occurrence) in existing:
-                continue
-            rows.append(
-                {
-                    "id": uuid4(),
-                    "user_id": user_id,
-                    "type": template.type,
-                    "category_id": template.category_id,
-                    "account_id": template.account_id,
-                    "transfer_account_id": None,
-                    "description": template.description,
-                    "amount": template.amount,
-                    "currency": SUPPORTED_CURRENCY,
-                    "occurred_at": occurrence,
-                    "created_at": now,
-                    "recurring_movement_id": template.id,
-                    "scheduled_occurrence_date": occurrence,
-                }
-            )
+    rows = [
+        {
+            "id": uuid4(),
+            "user_id": user_id,
+            "type": template.type,
+            "category_id": template.category_id,
+            "account_id": template.account_id,
+            "transfer_account_id": None,
+            "description": template.description,
+            "amount": template.amount,
+            "currency": SUPPORTED_CURRENCY,
+            "occurred_at": occurrence,
+            "created_at": now,
+            "recurring_movement_id": template.id,
+            "scheduled_occurrence_date": occurrence,
+        }
+        for template, occurrence in await _missing_occurrences(
+            db, user_id, today
+        )
+    ]
     if not rows:
         return []
 

@@ -14,6 +14,7 @@ import {
   deleteCategory,
   deleteMovement,
   generateRecurringMovements,
+  getDueRecurringMovements,
   getAccountBalanceHistory,
   getCurrentUser,
   getMovementSummary,
@@ -364,6 +365,21 @@ describe("API client", () => {
         "Bearer token",
       );
     }
+  });
+
+  it("reads the due recurring count without generating", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ status: 200, body: { due_count: 3 } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getDueRecurringMovements("token")).resolves.toEqual({
+      due_count: 3,
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://api.test/recurring-movements/due",
+    );
+    expect(fetchMock.mock.calls[0][1].method).toBe("GET");
   });
 
   it("calls budget and recurring routes with exact strings and idempotent generation", async () => {
