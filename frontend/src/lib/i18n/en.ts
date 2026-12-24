@@ -140,6 +140,15 @@ export const en: Messages = {
     forbidden: "You do not have permission to view this summary (403).",
     loadFailed: "Could not load the summary. Try again later.",
     loadFailedTitle: "Could not load the summary",
+    dueTitle: (count) =>
+      count === 1
+        ? "1 recurring movement is due"
+        : `${count} recurring movements are due`,
+    dueHint:
+      "Balances, the summary and budgets do not include them until you generate them.",
+    dueLink: "Review and generate",
+    dueFailed: "Could not check for due movements. Try again later.",
+    dueFailedTitle: "Could not check recurring movements",
     accounts: "Current balances",
     accountsHint: "Per account, in COP. They do not depend on the selected month.",
     accountsFailed: "Could not load the balances. Try again later.",

@@ -9,6 +9,7 @@ import { Page } from "@/components/page";
 import { EmptyState, ErrorState } from "@/components/states";
 import {
   ApiError,
+  getDueRecurringMovements,
   getMovementSummary,
   listAccounts,
   listBudgets,
@@ -172,7 +173,10 @@ export default async function Home({
   }
 
   // Each one is its data or, if it failed, the error text for its section.
-  const [accounts, budgetData] = await Promise.all([
+  const [due, accounts, budgetData] = await Promise.all([
+    getDueRecurringMovements(token).catch((error) =>
+      sectionError(error, t, t.home.dueFailed),
+    ),
     listAccounts(token).catch((error) =>
       sectionError(error, t, t.home.accountsFailed),
     ),
@@ -202,6 +206,26 @@ export default async function Home({
       description={t.home.description}
       title={t.home.title}
     >
+      {typeof due === "string" ? (
+        <ErrorState description={due} title={t.home.dueFailedTitle} />
+      ) : due.due_count > 0 ? (
+        <section
+          aria-labelledby="due-title"
+          className="panel flex flex-col gap-1"
+        >
+          <h2 className="font-medium" id="due-title">
+            {t.home.dueTitle(due.due_count)}
+          </h2>
+          <p className="text-sm text-muted">
+            {t.home.dueHint}{" "}
+            <Link className="link" href="/recurring-movements">
+              {t.home.dueLink}
+            </Link>
+            .
+          </p>
+        </section>
+      ) : null}
+
       <section className="flex flex-col gap-3" aria-labelledby="accounts-title">
         <div>
           <h2 className="heading" id="accounts-title">

@@ -162,6 +162,8 @@ executing them.
   confirmation, 409 duplicate mapping and 401 expiry redirect. `/` shows the
   selected month's budgets and every account's current balance from backend values
   (never add balances up) and isolates each section's load errors from summary data.
+  It also announces how many recurring movements are due (`GET /recurring-movements/due`)
+  with a link; generating stays an explicit action on `/recurring-movements`.
 - `/recurring-movements` (B6/ADR-0009) reads templates, categories and accounts
   server-side; one form alternates create/edit, keeps `type` and `start_date`
   immutable on edit (PATCH omits them), sends blank optional description/end

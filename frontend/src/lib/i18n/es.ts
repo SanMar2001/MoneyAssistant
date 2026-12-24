@@ -148,6 +148,16 @@ export const es = {
     forbidden: "No tienes permiso para consultar este resumen (403).",
     loadFailed: "No se pudo cargar el resumen. Inténtalo de nuevo más tarde.",
     loadFailedTitle: "No se pudo cargar el resumen",
+    dueTitle: (count: number) =>
+      count === 1
+        ? "Hay 1 movimiento recurrente pendiente"
+        : `Hay ${count} movimientos recurrentes pendientes`,
+    dueHint:
+      "Los saldos, el resumen y los presupuestos no los incluyen hasta que los generes.",
+    dueLink: "Revisar y generar",
+    dueFailed:
+      "No se pudo comprobar si hay movimientos pendientes. Inténtalo de nuevo más tarde.",
+    dueFailedTitle: "No se pudieron consultar los recurrentes",
     accounts: "Saldos actuales",
     accountsHint: "Por cuenta, en COP. No dependen del mes elegido.",
     accountsFailed:

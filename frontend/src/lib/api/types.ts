@@ -95,6 +95,10 @@ export interface MovementSummary {
   by_period: MovementPeriodSummary[];
 }
 
+export interface RecurringDue {
+  due_count: number;
+}
+
 export interface RecurringGenerationResult {
   generated_count: number;
   movements: Movement[];
