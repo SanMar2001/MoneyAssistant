@@ -116,7 +116,7 @@ pantalla que los usa (`/assistant`).
 |---|---|
 | `ChatWelcome` | Conversación vacía; entrega la sugerencia elegida |
 | `ChatThread` | Contenedor de los mensajes; anuncia los nuevos |
-| `ChatMessage` | La persona, en un bloque invertido; el asistente, en texto grande sin caja. Siempre texto plano |
+| `ChatMessage` | La persona, en un bloque invertido; el asistente, en texto grande sin caja. La persona, texto plano; el asistente, Markdown con tablas y sin HTML, enlaces ni imágenes (`markdown.tsx`) |
 | `ChatThinking` | Mientras el turno está en curso |
 | `ActionCard` | Acción propuesta: `pending`, `confirming`, `confirmed`, `expired` o `error`, con sus datos como lista de etiqueta y valor |
 | `ChatComposer` | Escribir y enviar; durante la espera se puede redactar, pero no enviar |

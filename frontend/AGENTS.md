@@ -84,7 +84,8 @@ executing them.
   `Page`, `Button`, `TextField`, `SelectField`, `LoadingState`, `EmptyState`,
   `ErrorState`, `AppNav` and `LogoutButton`. Reuse them instead of forking
   per-screen button/field styles. `Page` owns the page `<main
-  id="main-content">` and its single `<h1>`; keep one `h1` per page and visible
+  id="main-content">` and its single `<h1>`; its `fill` prop keeps the title in place and lets only the content scroll
+  (the chat). Keep one `h1` per page and visible
   `focus-visible` styles. No component library.
 - Navigation (ADR-0011, phase 1 done): `AppNav` lists Home, Movements, Budgets,
   Accounts and Assistant. `MovementsNav` (same file, rendered by the
@@ -101,7 +102,8 @@ executing them.
   animations, no gradients. The theme lives in the `ma_theme` cookie, read by the
   root layout and changed by `ThemeSelector`. Show movement amounts with `Money`/`MovementIcon` and budget
   progress with `BudgetProgress`. `chat.tsx` holds the presentational assistant
-  pieces; state and API calls live in `/assistant`.
+  pieces; state and API calls live in `/assistant`. Assistant replies go through
+  `markdown.tsx` (no raw HTML, links or images; keep it that way).
 - Language ([ADR-0011 amendment](../docs/decisions/0011-frontend-information-architecture.md)):
   Spanish (default) and English. Every visible or announced text lives in
   `src/lib/i18n/es.ts` and `en.ts` with identical keys; never hardcode copy in a

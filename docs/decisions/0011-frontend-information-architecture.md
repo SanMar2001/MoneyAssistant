@@ -88,7 +88,9 @@ Problemas verificados en el código:
   `recurring_movement_id`, que el backend ya devuelve y el tipo del frontend omite.
   El formulario empieza en "Gasto".
 - **Presupuestos:** muestra un mes a la vez con la misma navegación que Inicio.
-- **Asistente:** pantalla propia, no un panel flotante. Muestra texto plano, el
+- **Asistente:** pantalla propia, no un panel flotante. Muestra la respuesta con formato
+  Markdown, incluidas tablas, sin HTML, enlaces ni imágenes (cambio pedido por el
+  propietario el 2026-12-23; antes era solo texto plano), el
   resumen y el vencimiento de la acción propuesta, y botones para confirmar o
   descartar. Descartar solo la oculta; el backend la deja vencer.
 

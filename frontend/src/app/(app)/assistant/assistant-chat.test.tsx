@@ -86,12 +86,14 @@ const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AssistantChat", () => {
-  it("sends the history and shows the reply as plain text", async () => {
+  it("sends the history and shows the reply with its format", async () => {
     const { container } = renderChat();
     fetchMock.mockResolvedValueOnce(json({ reply: "<img src=x> **hola**" }));
     ask("hola");
 
-    expect(await screen.findByText("<img src=x> **hola**")).toBeInTheDocument();
+    expect(
+      await screen.findByText("hola", { selector: "strong" }),
+    ).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByRole("log")).toHaveTextContent("hola");
     expect(input()).toHaveValue("");

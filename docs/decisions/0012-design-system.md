@@ -51,9 +51,11 @@ lenguaje visual, no la marca, los textos ni la tipografía.
 7. **El asistente se distingue por su marca y la tipografía.** La marca es una
    burbuja de chat con signo de dinero, y el resumen compara ingresos y gastos con
    dos pilas de monedas. Los componentes solo
-   presentan datos y muestran la salida del modelo como texto plano. Una propuesta
+   presentan datos y muestran la salida del modelo como
+   Markdown sin HTML, enlaces ni imágenes (antes solo texto plano; cambiado el
+   2026-12-23, con `react-markdown` y `remark-gfm` como dependencias). Una propuesta
    lleva borde punteado hasta que se registra.
-8. **Sin dependencias nuevas.**
+8. **Sin dependencias nuevas**, salvo las dos de Markdown del punto 7.
 
 La referencia de uso es [design-system.md](../design-system.md).
 

@@ -486,7 +486,9 @@ F2 adds the app shell and the base design system (ADR-0005):
   `action`/`arguments` in the chosen language (the backend `summary` is not
   shown) and offers no confirmation when a name cannot be resolved or the action
   is unknown. A failed name lookup never replaces the chat with an error screen.
-  Model output is rendered as plain text.
+  Replies are rendered as Markdown (`react-markdown` + `remark-gfm`, for tables);
+  raw HTML stays inert and links and images are dropped, because model output is
+  untrusted and could be steered by stored data. The person's messages stay plain.
 
 F3 adds categories (2026-12-14):
 

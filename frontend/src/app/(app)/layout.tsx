@@ -16,7 +16,9 @@ export default async function AppLayout({
   const t = await getMessages();
 
   return (
-    <div className="mx-auto w-full max-w-6xl lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
+    // A page marked `data-fill` (the chat) takes the window height and scrolls
+    // inside; on very short screens the whole page scrolls as usual.
+    <div className="mx-auto w-full max-w-6xl lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10 [@media(min-height:36rem)]:has-[[data-fill]]:h-dvh max-lg:has-[[data-fill]]:flex max-lg:has-[[data-fill]]:flex-col lg:has-[[data-fill]]:grid-rows-[minmax(0,1fr)]">
       <a
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-ink focus:text-canvas focus:px-4 focus:py-2"
         href="#main-content"
@@ -40,7 +42,7 @@ export default async function AppLayout({
           <LogoutButton />
         </div>
       </header>
-      <div className="min-w-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <MovementsNav />
         {children}
       </div>

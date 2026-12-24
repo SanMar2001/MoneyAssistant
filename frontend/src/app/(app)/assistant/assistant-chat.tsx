@@ -154,47 +154,54 @@ export function AssistantChat({ accounts, categories }: AssistantChatProps) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      {turns.length === 0 ? (
-        <ChatWelcome
-          onSelect={(suggestion) => {
-            setDraft(suggestion);
-            inputRef.current?.focus();
-          }}
-        />
-      ) : null}
-      <ChatThread>
-        {turns.map((turn, index) => (
-          <Fragment key={index}>
-            <ChatMessage role={turn.role} text={turn.content} />
-            {turn.action ? (
-              <ProposalCard
-                accounts={accounts}
-                action={turn.action}
-                categories={categories}
-                onConfirm={() => void confirm(turn.action!.proposal.id)}
-                onDiscard={() => {
-                  updateAction(turn.action!.proposal.id, null);
-                  inputRef.current?.focus();
-                }}
-              />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {/* Only the messages scroll; focusable so the keyboard can scroll them. */}
+      <div
+        className="relative -mx-2 flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-2 py-1 [scrollbar-width:thin]"
+        tabIndex={0}
+      >
+        {turns.length === 0 ? (
+          <ChatWelcome
+            onSelect={(suggestion) => {
+              setDraft(suggestion);
+              inputRef.current?.focus();
+            }}
+          />
+        ) : null}
+        <ChatThread>
+          {turns.map((turn, index) => (
+            <Fragment key={index}>
+              <ChatMessage role={turn.role} text={turn.content} />
+              {turn.action ? (
+                <ProposalCard
+                  accounts={accounts}
+                  action={turn.action}
+                  categories={categories}
+                  onConfirm={() => void confirm(turn.action!.proposal.id)}
+                  onDiscard={() => {
+                    updateAction(turn.action!.proposal.id, null);
+                    inputRef.current?.focus();
+                  }}
+                />
+              ) : null}
+            </Fragment>
+          ))}
+        </ChatThread>
+        {sending ? <ChatThinking /> : null}
+        {error ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm font-medium text-danger" role="alert">
+              {errorText({ ...common.errors, ...t.errors }, error)}
+            </p>
+            {error !== "invalid_request" && error !== "forbidden" ? (
+              <Button onClick={() => void send(turns)} variant="secondary">
+                {t.retry}
+              </Button>
             ) : null}
-          </Fragment>
-        ))}
-      </ChatThread>
-      {sending ? <ChatThinking /> : null}
-      {error ? (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-sm font-medium text-danger" role="alert">
-            {errorText({ ...common.errors, ...t.errors }, error)}
-          </p>
-          {error !== "invalid_request" && error !== "forbidden" ? (
-            <Button onClick={() => void send(turns)} variant="secondary">
-              {t.retry}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+        <div ref={endRef} />
+      </div>
       <ChatComposer
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
@@ -211,7 +218,6 @@ export function AssistantChat({ accounts, categories }: AssistantChatProps) {
         ref={inputRef}
         value={draft}
       />
-      <div ref={endRef} />
     </div>
   );
 }

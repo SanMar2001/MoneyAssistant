@@ -20,12 +20,39 @@ const action = {
 };
 
 describe("chat", () => {
-  it("renders model output as plain text", () => {
-    const text = '<img src="x" onerror="alert(1)"> **hola**';
+  it("renders the reply's Markdown, including tables", () => {
+    const text = [
+      "# Resumen",
+      "**Total** ~5 y ~6",
+      "- Comida",
+      "",
+      "| Cuenta | Saldo |",
+      "| --- | --- |",
+      "| Efectivo | 45.500,00 |",
+    ].join("\n");
     const { container } = render(<ChatMessage role="assistant" text={text} />);
 
-    expect(screen.getByText(text)).toBeInTheDocument();
-    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Resumen");
+    expect(container.querySelector("strong")).toHaveTextContent("Total");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Comida");
+    expect(screen.getByRole("cell", { name: "45.500,00" })).toBeInTheDocument();
+    expect(container.querySelector("del")).toBeNull();
+  });
+
+  it("never turns model output into HTML, links or images", () => {
+    const text = [
+      '<img src="x" onerror="alert(1)"><script>alert(1)</script>',
+      "![a](https://evil.test/?d=1) [ver](javascript:alert(1)) https://evil.test",
+    ].join("\n\n");
+    const { container } = render(<ChatMessage role="assistant" text={text} />);
+
+    expect(container.querySelector("img, script, a")).toBeNull();
+    expect(container).toHaveTextContent("ver https://evil.test");
+  });
+
+  it("shows the person's message exactly as typed", () => {
+    render(<ChatMessage role="user" text="**hola**" />);
+    expect(screen.getByText("**hola**")).toBeInTheDocument();
   });
 
   it("announces that the assistant is thinking", () => {

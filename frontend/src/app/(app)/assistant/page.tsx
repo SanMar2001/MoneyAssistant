@@ -35,7 +35,7 @@ export default async function AssistantPage() {
   }
 
   return (
-    <Page description={t.chat.description} title={t.chat.title}>
+    <Page description={t.chat.description} fill title={t.chat.title}>
       <AssistantChat accounts={accounts} categories={categories} />
     </Page>
   );

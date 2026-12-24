@@ -7,6 +7,7 @@ import { useMessages } from "@/lib/i18n/client";
 
 import { Button } from "./button";
 import { AssistantDiagram, Mark } from "./line-art";
+import { Markdown } from "./markdown";
 import { Money, MovementIcon } from "./money";
 
 // Presentational pieces for the assistant screen (F6, ADR-0012). State, API
@@ -25,7 +26,7 @@ export function ChatThread({ children }: { children: ReactNode }) {
   );
 }
 
-// `text` is rendered as plain text; never pass model output as HTML.
+// The person's text stays as typed; the reply is Markdown (see ./markdown).
 export function ChatMessage({
   role,
   text,
@@ -47,7 +48,7 @@ export function ChatMessage({
       <Mark className="mt-0.5 size-6" />
       <div className="max-w-prose text-lg leading-relaxed tracking-tight">
         <span className="sr-only">{t.assistant} </span>
-        <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+        <Markdown text={text} />
       </div>
     </div>
   );
