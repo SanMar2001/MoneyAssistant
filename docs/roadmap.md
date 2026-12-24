@@ -81,13 +81,9 @@ Basado en `frontend/AGENTS.md`. Depende de que el backend exponga contratos esta
 
 ---
 
-### Siguiente fase propuesta: administración de usuarios
+### Siguiente fase: contraseñas y protección del admin
 
-**Estado:** propuesta, sin ADR y sin empezar (aplazada el 2026-12-23). El backend ya tiene los roles `admin` y `user` y rutas `/users` solo para admin, pero no hay interfaz. Alcance propuesto:
-
-- **Backend:** reactivar usuarios, cambiar la contraseña propia, restablecer la de otra persona e impedir quedarse sin admin.
-- **Interfaz:** pantalla "Usuarios" solo para admin y cambio de contraseña para todos.
-- **Criterios de salida:** un usuario recibe 403, el admin no ve finanzas ajenas y no puede quedar el sistema sin admin.
+**Estado:** [ADR-0013](decisions/0013-password-change-and-admin-protection.md) aceptado el 2026-12-23, sin empezar. Alcance reducido: cambiar la contraseña propia cerrando las demás sesiones, impedir desactivar al último admin y recuperar cuentas con un comando del servidor. La pantalla "Usuarios" queda fuera.
 
 También siguen pendientes las fases 3 y 4 de [ADR-0011](decisions/0011-frontend-information-architecture.md).
 

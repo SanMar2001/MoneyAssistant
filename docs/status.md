@@ -101,7 +101,7 @@ Resueltos en B0 (2026-12-11) y verificados por tester independiente (incluida un
 
 | ID | Estado | Tarea |
 |---|---|---|
-| BE-ADM-01 | ⛔ | Administración de usuarios (propuesta, sin ADR): reactivar, cambiar y restablecer contraseñas, proteger al último admin (KI-BE-003, KI-BE-009) y pantalla solo para admin. |
+| BE-ADM-01 | ⛔ | Contraseñas y protección del admin ([ADR-0013](decisions/0013-password-change-and-admin-protection.md), aceptado el 2026-12-23, sin implementar): cambiar la contraseña propia, cerrar las demás sesiones, proteger al último admin (KI-BE-003, KI-BE-009) y recuperar por CLI. Sin pantalla "Usuarios". |
 | BE-AUTH-04 | ✅ | Proteger `GET /users/` (admin-only). |
 | BE-AUTH-05 | ✅ | `DELETE /users/{id}` como desactivación admin-only (ADR-0001). |
 | BE-AUTH-06 | ✅ | `POST /auth/login`: HTTP 401 real y `TokenResponse`. |
